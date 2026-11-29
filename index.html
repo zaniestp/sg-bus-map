@@ -381,6 +381,7 @@
       <label class="check"><input type="checkbox" id="sndOriole"> 🟡 Oriole</label><button class="pill" id="playOriole" aria-label="Play oriole call">▶</button>
       <label class="check"><input type="checkbox" id="sndCrow"> ⚫ Crow</label><button class="pill" id="playCrow" aria-label="Play crow call">▶</button>
       <label class="check"><input type="checkbox" id="sndNightjar"> 🌙 Nightjar</label><button class="pill" id="playNightjar" aria-label="Play nightjar call">▶</button>
+      <label class="check"><input type="checkbox" id="sndKoel"> 📢 Koel</label><button class="pill" id="playKoel" aria-label="Play koel call">▶</button>
     </div>
     <div class="sub" style="margin-top:8px">Bird call volume</div>
     <input type="range" id="callVol" min="0" max="100" step="5" style="width:100%" aria-label="Bird call volume">
@@ -413,7 +414,7 @@
     <div>made by <b>zaniestp</b></div>
     <div style="margin-top:6px"><a href="https://github.com/zaniestp/sg-bus-map" target="_blank" rel="noopener">github.com/zaniestp/sg-bus-map</a></div>
     <div class="ver" id="creditVer"></div>
-    <small>Bus arrivals: LTA DataMall · Addresses: OneMap / SLA · Weather &amp; lightning: NEA (data.gov.sg) · Map: OpenFreeMap / © OpenStreetMap contributors · Bus routes: sgbusdata · MRT/LRT stations &amp; exits: sgraildata (MIT) / LTA · Bird recordings (nightjar, oriole, crow): zaniestp</small>
+    <small>Bus arrivals: LTA DataMall · Addresses: OneMap / SLA · Weather &amp; lightning: NEA (data.gov.sg) · Map: OpenFreeMap / © OpenStreetMap contributors · Bus routes: sgbusdata · MRT/LRT stations &amp; exits: sgraildata (MIT) / LTA · Bird recordings (nightjar, oriole, crow, koel): zaniestp</small>
     <div class="row" style="justify-content:center"><button class="btn primary" id="creditOk">✕ Close</button></div>
   </div>
 </div>
@@ -423,7 +424,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.1', APP_DATE = '29 Nov 2026';
+const APP_VERSION = '5.2', APP_DATE = '29 Nov 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -727,7 +728,8 @@ function busParts(R, ch, o) {
 const BIRD_LOOK = {
   oriole:   { body: '#f5c518', head: '#f5c518', wing: '#1f1f1f', tail: '#1f1f1f', beak: '#e0566b', band: '#151515', S: 1 },
   crow:     { body: '#2a2a2e', head: '#1c1c1f', wing: '#151517', tail: '#151517', beak: '#111114', band: '#6e6e72', S: 1.15 },
-  nightjar: { body: '#8a6c50', head: '#9a7b5c', wing: '#6e5540', tail: '#6e5540', beak: '#3a2c20', band: '#f3ead6', S: 1.1 }
+  nightjar: { body: '#8a6c50', head: '#9a7b5c', wing: '#6e5540', tail: '#6e5540', beak: '#3a2c20', band: '#f3ead6', S: 1.1 },
+  koel:     { body: '#121218', head: '#0c0c11', wing: '#1a1a24', tail: '#121218', beak: '#b9cf8f', band: '#e02424', S: 1.25 }   // glossy black, red eye, pale beak
 };
 function birdParts(x, y, z, th, kind, flap) {
   const L = BIRD_LOOK[kind], S = L.S * 3, f = [Math.sin(th), Math.cos(th)], r = [Math.cos(th), -Math.sin(th)];
@@ -739,8 +741,10 @@ function birdParts(x, y, z, th, kind, flap) {
     poly(oval(0, 0, 0.75, 0.42), 0.25 * low, 0.85 * low, L.body),                          // body
     poly(oval(0.72, 0, 0.32, 0.3), 0.6 * low, 1.15 * low, L.head),                          // head
     poly([[1.0, -0.08], [1.32, 0], [1.0, 0.08]], 0.78 * low, 0.92 * low, L.beak),           // beak
-    poly([[-0.6, -0.16], [-1.35, -0.24], [-1.35, 0.24], [-0.6, 0.16]], 0.42 * low, 0.58 * low, L.tail)   // tail
+    kind === 'koel' ? poly([[-0.6, -0.15], [-1.9, -0.22], [-1.95, 0.22], [-0.6, 0.15]], 0.42, 0.58, L.tail)   // koels have a long tail
+                    : poly([[-0.6, -0.16], [-1.35, -0.24], [-1.35, 0.24], [-0.6, 0.16]], 0.42 * low, 0.58 * low, L.tail)   // tail
   ];
+  if (kind === 'koel') for (const side of [-1, 1]) out.push(poly(oval(0.82, side * 0.2, 0.09, 0.07, 6), 0.95, 1.07, L.band));   // red eyes
   if (kind === 'oriole') out.push(poly([[0.62, -0.33], [1.02, -0.12], [1.02, 0.12], [0.62, 0.33], [0.55, 0]], 0.88, 0.98, L.band));   // black eye-band
   if (kind === 'crow') out.push(poly(oval(0.45, 0, 0.3, 0.4), 0.55, 0.75, L.band));                                                   // grey collar
   if (kind === 'nightjar') {
@@ -2284,6 +2288,15 @@ function birdAreaLively(ax, ay, night) {
   const win = Math.floor(Date.now() / (BIRD_ROLL_MIN * 60000));
   return hash(ax * 73.13 + ay * 19.71 + win * 3.37 + (night ? 11.9 : 0)) < birdChance();
 }
+// Koels: "ko-EL!" – loudest at dawn, a bit in the late afternoon, rarely at midday
+function koelLevel() {
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  return m >= 330 && m < 510 ? 1 : m >= 990 && m < 1140 ? 0.45 : m >= 510 && m < 990 ? 0.15 : 0;   // 5:30–8:30 · 4:30–7 pm · midday · night
+}
+function koelInArea(ax, ay) {
+  const win = Math.floor(Date.now() / (BIRD_ROLL_MIN * 60000));
+  return hash(ax * 41.7 + ay * 63.1 + win * 5.11 + 2.2) < 0.5 * koelLevel();
+}
 function placeBirds() {
   if (!map.getSource('birds')) return;
   BIRDS.lastPlace = Date.now();
@@ -2312,14 +2325,17 @@ function placeBirds() {
     A.list.sort((p, q) => p.hv - q.hv);
     // night: the one building in the area that's "home" to its nightjar; day: the lowest-scoring rooftops (at least one per area)
     const picks = night ? A.list.slice(0, 1) : A.list.filter((p, i) => i === 0 || p.hv < 1 / 16).slice(0, 6);
+    if (!night && A.list.length > 1 && koelInArea(Math.floor(A.list[0].c[0] / BIRD_AREA), Math.floor(A.list[0].c[1] / BIRD_AREA))) {
+      const k = A.list[A.list.length - 1]; if (!picks.includes(k)) picks.push({ ...k, koel: true }); else picks[picks.indexOf(k)] = { ...k, koel: true };
+    }
     for (const p of picks) {
       if (!onScreen(p.c)) continue;
       n++;
-      const id = p.key + (night ? 'n' : 'd');
+      const id = p.key + (night ? 'n' : p.koel ? 'k' : 'd');
       const back = BIRDS.gone.get(id); if (back && now < back) continue;
       const old = BIRDS.list.find(b => b.id === id && !b.fly);
       out.push(old || { id, x: p.c[0] + (hash(p.hv * 91) - 0.5) * 4, y: p.c[1] + (hash(p.hv * 57) - 0.5) * 4, z: p.h, th: hash(p.hv * 33) * 2 * Math.PI,
-        kind: night ? 'nightjar' : hash(p.hv * 17) < 0.75 ? 'oriole' : 'crow' });
+        kind: night ? 'nightjar' : p.koel ? 'koel' : hash(p.hv * 17) < 0.75 ? 'oriole' : 'crow' });
       if (out.length >= 14) break;
     }
     if (out.length >= 14) break;
@@ -2330,7 +2346,7 @@ function placeBirds() {
   if (fresh.length && Date.now() - (BIRDS.lastCall || 0) > CALL_GAP && !BIRDS.soonT) {
     BIRDS.soonT = setTimeout(() => {
       BIRDS.soonT = null;
-      const vis = BIRDS.list.filter(x => !x.fly && birdOnScreen(x)), b = vis.find(x => fresh.includes(x)) || vis[0];   // prefer the new arrival
+      const vis = BIRDS.list.filter(x => !x.fly && x.kind !== 'koel' && birdOnScreen(x)), b = vis.find(x => fresh.includes(x)) || vis[0];   // prefer the new arrival
       if (b && Date.now() - (BIRDS.lastCall || 0) > CALL_GAP) callPlay(b.kind, b);
     }, 3000 + Math.random() * 5000);
   }
@@ -2345,7 +2361,7 @@ function drawBirds() {
   src.setData({ type: 'FeatureCollection', features: feats });
 }
 function startle(b, quiet) {                                       // take off: flap up and away from the middle of the screen
-  if (!b || b.fly || b.kind === 'nightjar') return;
+  if (!b || b.fly || b.kind === 'nightjar' || b.kind === 'koel') return;
   // head for the nearest left / right / top edge of the screen – never towards the camera
   const q = map.project(toLL([b.x, b.y])), W = innerWidth;
   const exits = [[q.x, [-250, q.y - 140]], [W - q.x, [W + 250, q.y - 140]]];      // left or right – the top edge is the far horizon
@@ -2389,7 +2405,7 @@ function birdTick() {                                        // now and then one
   clearTimeout(BIRDS.startleT);
   BIRDS.startleT = setTimeout(birdTick, 4000 + Math.random() * 6000);
   if (document.hidden || state.theme === 'night') return;
-  const perched = BIRDS.list.filter(b => !b.fly && b.kind !== 'nightjar');
+  const perched = BIRDS.list.filter(b => !b.fly && b.kind !== 'nightjar' && b.kind !== 'koel');
   if (!perched.length) return;
   if (state.R && state.vehicles && state.vehicles.length) {
     for (const v of state.vehicles) {
@@ -2406,10 +2422,10 @@ function birdAt(point) {                                    // tap a bird: a nig
   for (const b of BIRDS.list) { if (b.fly) continue; const q = map.project(toLL([b.x, b.y])); const d = Math.hypot(q.x - point.x, q.y - point.y - 10); if (d < bd) { bd = d; best = b; } }
   if (!best) return false;
   if (SND.muted()) toast('🔇 Sounds are muted – tap 🔊 to hear the birds', 2500);
-  else if (!SND.on(best.kind)) toast(({ nightjar: '🌙 Nightjar', oriole: '🟡 Oriole', crow: '⚫ Crow' })[best.kind] + ' calls are switched off in ⚙ Settings', 2500);
+  else if (!SND.on(best.kind)) toast(({ nightjar: '🌙 Nightjar', oriole: '🟡 Oriole', crow: '⚫ Crow', koel: '📢 Koel' })[best.kind] + ' calls are switched off in ⚙ Settings', 2500);
   if (BIRDS.nj) { try { BIRDS.nj.src.stop(); } catch {} BIRDS.nj = null; }
   callPlay(best.kind, best, false, true);
-  if (best.kind !== 'nightjar') startle(best, true);
+  if (best.kind !== 'nightjar' && best.kind !== 'koel') startle(best, true);
   return true;
 }
 // ---- nightjar call (your recording), placed at a nightjar on screen: pans with it, fades out as it leaves the view
@@ -2418,7 +2434,8 @@ function birdAt(point) {                                    // tap a bird: a nig
 const CALLS = {
   nightjar: { file: 'nightjar.m4a', segs: null, vol: 1 },
   oriole:   { file: 'oriole.m4a', segs: [[0, 1.3], [1.65, 1.15], [3.15, 1.1], [4.6, 1.15], [6.1, 1.15], [7.6, 1.1]], vol: 1 },
-  crow:     { file: 'crow.m4a', segs: [[0, 2.65], [3.0, 3.25], [6.6, 3.25]], vol: 0.9 }
+  crow:     { file: 'crow.m4a', segs: [[0, 2.65], [3.0, 3.25], [6.6, 3.25]], vol: 0.9 },
+  koel:     { file: 'koel.m4a', segs: [[0.11, 0.7], [1.49, 0.68], [3.23, 0.7]], vol: 0.95, series: true }
 };
 const CALL_GAP = 20000;                                      // at least 20 s between calls
 const callVol = () => { const v = store.get('callVol'); return (v === null || !isFinite(+v) ? 80 : +v) / 80; };   // 80 % = full level
@@ -2449,7 +2466,24 @@ async function callPlay(kind, bird, force, tapped) {
   g.gain.value = 0; src.connect(g); if (pan) { g.connect(pan); pan.connect(callOut()); } else g.connect(callOut());
   BIRDS.nj = { src, g, pan, bird: bird || null, kind, fixedPan: (Math.random() - 0.5) * 1.2, force: !!force };
   src.onended = () => { if (BIRDS.nj && BIRDS.nj.src === src) BIRDS.nj = null; };
-  if (C.segs) { const [o, d] = C.segs[Math.floor(Math.random() * C.segs.length)]; src.start(0, o, d); }   // one whistle / one caw series
+  if (C.series) {                                   // koel: a rising series of "ko-EL"s – each a little higher and louder – then a sudden stop
+    const n = tapped ? 3 + Math.floor(Math.random() * 2) : 3 + Math.floor(Math.random() * 6);   // 3–8 calls (3–4 when tapped)
+    const all = [src]; let t = actx.currentTime + 0.05;
+    for (let i = 0; i < n; i++) {
+      const s2 = i === 0 ? src : actx.createBufferSource(); if (i) { s2.buffer = buf; all.push(s2); }
+      const cg = actx.createGain(); cg.gain.value = 0.62 + 0.38 * (i / Math.max(1, n - 1)); s2.connect(cg); cg.connect(g);
+      if (i === 0) src.disconnect(g), src.connect(cg);
+      const rate = 1 + 0.018 * i; s2.playbackRate.value = rate;
+      const [o, d] = C.segs[i % C.segs.length];
+      s2.start(t, o, d); t += d / rate + Math.max(0.28, 0.55 - 0.035 * i);   // the gaps get shorter as it gets worked up
+    }
+    const group = { stop: () => all.forEach(x => { try { x.stop(); } catch {} }) };
+    BIRDS.nj.src = group;
+    all[all.length - 1].onended = () => { if (BIRDS.nj && BIRDS.nj.src === group) BIRDS.nj = null; };
+    src.onended = null;
+    BIRDS.lastKoel = Date.now();
+  }
+  else if (C.segs) { const [o, d] = C.segs[Math.floor(Math.random() * C.segs.length)]; src.start(0, o, d); }   // one whistle / one caw series
   else src.start();
   njFollow();
 }
@@ -2482,13 +2516,28 @@ function dayCallSchedule() {                                // daytime: a bird o
   clearTimeout(BIRDS.dayT);
   BIRDS.dayT = setTimeout(() => {
     dayCallSchedule();
-    const vis = BIRDS.list.filter(b => b.kind !== 'nightjar' && birdOnScreen(b) && callAllowed(b.kind));
+    const vis = BIRDS.list.filter(b => b.kind !== 'nightjar' && b.kind !== 'koel' && birdOnScreen(b) && callAllowed(b.kind));
     if (!vis.length || Date.now() - (BIRDS.lastCall || 0) < CALL_GAP) return;
     const b = vis[Math.floor(Math.random() * vis.length)];
     callPlay(b.kind, b);
   }, (20 + Math.random() * 20) * 1000);                    // every 20–40 s while birds are on screen
 }
 dayCallSchedule();
+// koels on their own clock: at dawn a series every 3–5 min, late afternoon every 6–10, midday every 12–20 min.
+// On a trip they call even when not in view (from somewhere unseen); otherwise only a koel on screen calls.
+function koelSchedule() {
+  clearTimeout(BIRDS.koelT);
+  const lv = koelLevel(), min = lv >= 1 ? 3 + Math.random() * 2 : lv >= 0.4 ? 6 + Math.random() * 4 : 12 + Math.random() * 8;
+  BIRDS.koelT = setTimeout(() => {
+    koelSchedule();
+    if (!koelLevel() || !callAllowed('koel') || Date.now() - (BIRDS.lastCall || 0) < CALL_GAP) return;
+    const vis = BIRDS.list.filter(b => b.kind === 'koel' && birdOnScreen(b));
+    const onTrip = state.mode === 'onboard' && !!state.trip;
+    if (vis.length) callPlay('koel', vis[0]);
+    else if (onTrip) callPlay('koel', null);
+  }, (BIRDS.koelT ? min * 60 : 20 + Math.random() * 40) * 1000);   // first one soon after the app opens
+}
+koelSchedule();
 let birdMoveT = null;
 map.on('moveend', () => {
   clearTimeout(birdMoveT);
@@ -5283,22 +5332,23 @@ $('sndBtn').onclick = () => {
   if (!m) { unlockAudio(); if (!store.get('sndHint')) { store.set('sndHint', '1'); toast('🔊 Trip sounds on. No sound? Check media volume – on iPhone also switch off silent mode.', 5000); } }
   else { toast('🔇 Sounds muted'); if (BIRDS.nj) try { BIRDS.nj.src.stop(); } catch {} }
 };
-for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar']) $('snd' + k).onchange = e => { store.set('snd_' + k.toLowerCase(), e.target.checked ? '1' : '0'); sndUpdate(); };
+for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar', 'Koel']) $('snd' + k).onchange = e => { store.set('snd_' + k.toLowerCase(), e.target.checked ? '1' : '0'); sndUpdate(); };
 $('callVol').oninput = e => store.set('callVol', e.target.value);
-for (const k of ['oriole', 'crow', 'nightjar']) $('play' + k[0].toUpperCase() + k.slice(1)).onclick = () => {
+for (const k of ['oriole', 'crow', 'nightjar', 'koel']) $('play' + k[0].toUpperCase() + k.slice(1)).onclick = () => {
   unlockAudio(); if (BIRDS.nj) { try { BIRDS.nj.src.stop(); } catch {} BIRDS.nj = null; }
   callPlay(k, null, true).then(() => { if (!BIRDS.nj && !CALLS[k].buf) toast(k[0].toUpperCase() + k.slice(1) + ' sound file not found – upload ' + CALLS[k].file + ' next to index.html', 5000); });
 };
 $('sndVol').oninput = e => { store.set('sndVol', e.target.value); sndUpdate(); };
 $('sndPreview').onclick = () => {
   if (SND.preview > Date.now()) { SND.preview = 0; $('sndPreview').textContent = '▶ Preview sounds'; sndUpdate(); return; }
-  SND.preview = Date.now() + 20000; sndUpdate(); $('sndPreview').textContent = '■ Stop preview';
+  SND.preview = Date.now() + 24000; sndUpdate(); $('sndPreview').textContent = '■ Stop preview';
   setTimeout(() => { if (SND.on('oriole')) callPlay('oriole', null, true); }, 600);
   setTimeout(() => { if (SND.on('crow')) callPlay('crow', null, true); }, 2600);
   setTimeout(() => { try { if (SND.on('bells')) sndBell(); } catch {} }, 1800);
   setTimeout(() => sndThunder(0, 0.8), 6500);
-  setTimeout(() => { if (SND.on('nightjar')) njPlay(true).then(() => { if (!BIRDS.nj && !BIRDS.buf) toast('Nightjar sound file not found – upload nightjar.m4a next to index.html', 5000); }); }, 9500);
-  setTimeout(() => { if (SND.preview <= Date.now()) { $('sndPreview').textContent = '▶ Preview sounds'; sndUpdate(); } }, 20200);
+  setTimeout(() => { if (SND.on('nightjar')) njPlay(true).then(() => { if (!BIRDS.nj && !BIRDS.buf) toast('Nightjar sound file not found – upload nightjar.m4a next to index.html', 5000); }); }, 8500);
+  setTimeout(() => { if (SND.on('koel')) { if (BIRDS.nj) { try { BIRDS.nj.src.stop(); } catch {} BIRDS.nj = null; } callPlay('koel', null, true, true); } }, 17000);
+  setTimeout(() => { if (SND.preview <= Date.now()) { $('sndPreview').textContent = '▶ Preview sounds'; sndUpdate(); } }, 24200);
 };
 // ---- clean screen
 function setClean(on) {
@@ -5384,7 +5434,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 $('planBtn').onclick = () => openDirections();
 $('ltTestBtn').onclick = () => { $('settings').hidden = true; setTimeout(ltTest, 300); };
-$('settingsBtn').onclick = () => { $('apiInput').value = API; $('codeInput').value = store.get('accessCode') || ''; $('themeSel').value = themeChoice(); $('bldgChk').checked = BLDG.on; $('wxSel').value = WX.mode; $('wxTripSel').value = WX.trip; $('testResult').textContent = ''; for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar']) $('snd' + k).checked = SND.on(k.toLowerCase());
+$('settingsBtn').onclick = () => { $('apiInput').value = API; $('codeInput').value = store.get('accessCode') || ''; $('themeSel').value = themeChoice(); $('bldgChk').checked = BLDG.on; $('wxSel').value = WX.mode; $('wxTripSel').value = WX.trip; $('testResult').textContent = ''; for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar', 'Koel']) $('snd' + k).checked = SND.on(k.toLowerCase());
   $('callVol').value = Math.round(callVol() * 80);
   $('fxChk').checked = fxOn();
   $('birdFreq').value = birdFreq(); $('birdFreqTxt').textContent = birdFreqLabel(birdFreq());
