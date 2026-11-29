@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d2c6c">
 <title>SG Bus 3D</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SGBus3D">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
 <style>
@@ -125,6 +132,8 @@
   .arr.off.fav { opacity: .7; }
   .starbtn { border: 0; background: none; font-size: 20px; line-height: 1; padding: 2px; color: #94a3b8; cursor: pointer; flex: none; }
   .starbtn.on { color: #eab308; }
+  .updbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60; background: var(--blue); color: #fff;
+            padding: 12px 18px; border-radius: 999px; box-shadow: var(--shadow); font-weight: 700; font-size: 15px; cursor: pointer; white-space: nowrap; }
   .trackbtn { border: 0; background: var(--red); color: #fff; font-weight: 700; border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; flex: none; }
   .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
@@ -329,6 +338,7 @@
     <h1 id="settingsTitle">⚙ Settings</h1>
     <button class="btn" id="favsBtn" style="width:100%;margin-bottom:8px">⭐ Favourites &amp; saved routes</button>
     <button class="btn" id="helpBtn" style="width:100%;margin-bottom:8px">❓ Help &amp; manual</button>
+    <button class="btn" id="installBtn" style="width:100%;margin-bottom:8px">📲 Install app</button>
     <h2>Live data proxy</h2>
     <p>Your Cloudflare Worker URL. Your LTA key stays inside the Worker.</p>
     <input id="apiInput" class="field" type="url" placeholder="https://…workers.dev" inputmode="url">
@@ -413,7 +423,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.0.4', APP_DATE = '28 Nov 2026';
+const APP_VERSION = '5.1', APP_DATE = '29 Nov 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -2032,6 +2042,7 @@ setInterval(() => refreshTheme(false), 60000);
       features: Object.entries(stops).map(([code, s]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s[0], s[1]] }, properties: { code } }))
     });
     $('loading').remove();
+    if (!navigator.onLine) setTimeout(() => toast('📴 No signal – the map and live times need the internet', 5000), 3000);
     startLocation();
     requestAnimationFrame(frame);
     const pre = params.get('service');
@@ -5331,6 +5342,46 @@ $('helpBtn').onclick = () => {
   const url = tl ? 'https://translate.google.com/translate?sl=en&tl=' + tl + '&u=' + encodeURIComponent(HELP_URL) : HELP_URL + '#readme';
   window.open(url, '_blank', 'noopener');
 };
+// ---------- installable app: service worker, 📲 Install, "New version ready" ----------
+const PWA = { prompt: null };
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function paintInstallBtn() {
+  const b = $('installBtn'); if (!b) return;
+  if (isStandalone()) { b.textContent = '✓ Installed as an app'; b.disabled = true; return; }
+  b.disabled = false; b.textContent = '📲 Install app';
+}
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); PWA.prompt = e; paintInstallBtn(); });
+window.addEventListener('appinstalled', () => { PWA.prompt = null; toast('📲 Installed – open SGBus3D from your home screen'); paintInstallBtn(); });
+$('installBtn').onclick = async () => {
+  if (isStandalone()) return;
+  if (PWA.prompt) { PWA.prompt.prompt(); const r = await PWA.prompt.userChoice.catch(() => null); if (r && r.outcome === 'accepted') PWA.prompt = null; paintInstallBtn(); return; }
+  const how = isIOS() ? ['In Safari, tap the Share button (□↑).', 'Scroll down and tap “Add to Home Screen”.', 'Tap Add – SGBus3D appears on your home screen.']
+            : ['Open the browser menu (⋮).', 'Tap “Install app” or “Add to Home screen”.', 'Confirm – SGBus3D appears on your home screen.'];
+  const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) m.remove(); } },
+    h('div', { class: 'dlg' }, h('b', null, '📲 Install SGBus3D'), h('ol', { style: 'padding-left:20px;margin:8px 0' }, how.map(t => h('li', null, t))),
+      h('div', { class: 'meta' }, isIOS() ? 'This works in Safari (not in Chrome on iPhone).' : 'If you don\'t see it, the app may already be installed.'),
+      h('div', { class: 'row' }, h('button', { class: 'pill primary', onclick: () => m.remove() }, 'OK'))));
+  document.body.append(m);
+};
+paintInstallBtn();
+function showUpdateBar(worker) {
+  if ($('updBar')) return;
+  const bar = h('div', { id: 'updBar', class: 'updbar', onclick: () => { bar.textContent = 'Updating…'; worker.postMessage('skipWaiting'); } }, '🔄 New version ready – tap to update');
+  document.body.append(bar);
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let reloading = false; const hadController = !!navigator.serviceWorker.controller;   // first visit: no reload
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading || !hadController) return; reloading = true; location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const watch = w => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(w); });
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar(reg.waiting);
+    reg.addEventListener('updatefound', () => watch(reg.installing));
+    // look for a new version when the app comes back to the front, and every 30 minutes
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60000);
+  }).catch(() => {});
+}
 $('planBtn').onclick = () => openDirections();
 $('ltTestBtn').onclick = () => { $('settings').hidden = true; setTimeout(ltTest, 300); };
 $('settingsBtn').onclick = () => { $('apiInput').value = API; $('codeInput').value = store.get('accessCode') || ''; $('themeSel').value = themeChoice(); $('bldgChk').checked = BLDG.on; $('wxSel').value = WX.mode; $('wxTripSel').value = WX.trip; $('testResult').textContent = ''; for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar']) $('snd' + k).checked = SND.on(k.toLowerCase());
