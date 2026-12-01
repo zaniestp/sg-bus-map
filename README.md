@@ -7,22 +7,23 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 **Open the app:** https://zaniestp.github.io/sg-bus-map/
 
-It works in any modern phone or computer browser. There's nothing to install. On a phone you can add it to your home screen from the browser's Share or ⋮ menu.
+It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
 ---
 
 ## Contents
 
 1. [Quick start](#1-quick-start)
-2. [The buttons at the top](#2-the-buttons-at-the-top)
-3. [Searching](#3-searching)
-4. [Bus stops and stations](#4-bus-stops-and-stations)
-5. [🧭 Directions](#5--directions)
-6. [I'm on board – bus or train](#6-im-on-board--bus-or-train)
-7. [Favourites and saved routes](#7-favourites-and-saved-routes)
-8. [Map extras – buildings, weather, birds and sounds](#8-map-extras--buildings-weather-birds-and-sounds)
-9. [Tips and troubleshooting](#9-tips-and-troubleshooting)
-10. [Credits](#10-credits)
+2. [Install the app](#2-install-the-app)
+3. [The buttons at the top](#3-the-buttons-at-the-top)
+4. [Searching](#4-searching)
+5. [Bus stops and stations](#5-bus-stops-and-stations)
+6. [🧭 Directions](#6--directions)
+7. [I'm on board – bus or train](#7-im-on-board--bus-or-train)
+8. [Favourites and saved routes](#8-favourites-and-saved-routes)
+9. [Map extras – buildings, weather, birds and sounds](#9-map-extras--buildings-weather-birds-and-sounds)
+10. [Tips and troubleshooting](#10-tips-and-troubleshooting)
+11. [Credits](#11-credits)
 
 ---
 
@@ -33,9 +34,32 @@ It works in any modern phone or computer browser. There's nothing to install. On
 3. Type a bus number (e.g. `168`), a stop, an MRT station or a postal code in the search box. You can also tap **🧭** to plan a journey.
 4. **Live bus times need an access code.** Request one from **zaniestp** on GitHub: https://github.com/zaniestp. Then tap ⚙ → **Access code**, type it in and tap **Save**. Without a code, the map, directions and stations still work; only the live arrival times show "Live times not available".
 
+**Need help in the app?** Tap ⚙ → **❓ Help & manual** to open this guide in a new tab. If your phone is set to Chinese, Malay, Tamil, Japanese or Korean, it opens already translated.
+
 ---
 
-## 2. The buttons at the top
+## 2. Install the app
+
+Install it and **SGBus3D** opens full screen from its own icon on your home screen (a lime-green bus), like any other app. Nothing goes through an app store.
+
+**Android (Chrome):**
+1. Open the app link in Chrome.
+2. Tap ⚙ → **📲 Install app**, or open Chrome's ⋮ menu → **Install app**.
+3. Confirm. SGBus3D appears on your home screen.
+
+**iPhone (Safari):**
+1. Open the app link in **Safari** (this doesn't work in Chrome on iPhone).
+2. Tap the Share button (□↑) → **Add to Home Screen** → **Add**.
+
+**Updates:** new versions arrive by themselves. When you see **"🔄 New version ready – tap to update"**, tap it.
+
+**No signal?** The installed app still opens, with your favourites and saved routes. The map and live times need the internet.
+
+Once installed, ⚙ shows **✓ Installed as an app**.
+
+---
+
+## 3. The buttons at the top
 
 | Button | What it does |
 |---|---|
@@ -54,7 +78,7 @@ On the map:
 
 ---
 
-## 3. Searching
+## 4. Searching
 
 Type in the search box at the top. Results appear as you type:
 
@@ -66,18 +90,24 @@ Type in the search box at the top. Results appear as you type:
 | `Tampines St 82` | A road, with all its bus stops |
 | `520844`, `844 Tampines St 82`, `Albert Complex` | Addresses and buildings |
 
-Your ⭐ favourites always show first.
+Your ⭐ favourites always show first. If there's only one match, pressing **Go** opens it straight away, whether it's a bus, stop, station or road.
+
+**⭐ My stops:** tap the search box while it's empty to see your saved stops with the next times of your pinned buses (★), e.g. `★ 903 4 min · ★ 911 7 min`. One tap opens the stop.
 
 **Tip:** long-press any building on the map to see its name, block number, street and postal code.
 
 ---
 
-## 4. Bus stops and stations
+## 5. Bus stops and stations
 
-**Bus stop:** tap a stop on the map or in the search results. You'll see the next buses with their live times. From there you can:
-- tap a bus to see its route,
+**Bus stop:** tap a stop on the map or in the search results. You'll see its buses with their live times. From there you can:
+- switch the order with **🔢 By number** (2, 10, 168, 168A …) or **⏱ Soonest first**. The app remembers your choice,
+- tap **☆** next to a bus to **pin it to the top** at this stop (it turns **★** and gets a light yellow background). Pins are per stop, so you can pin different buses at your home stop and your school stop. Tap ★ again to unpin,
+- tap a bus number to see its route,
 - tap **🧭 Directions here** to plan a trip to the stop,
-- tap **☆ Save stop** to save it as a favourite.
+- tap **☆ Save stop** to save it as a favourite. A saved stop shows **★** before its name and a **★ Saved stop** button (tap it to edit or delete).
+
+Buses that aren't running right now are shown faded at the bottom, unless you've pinned them.
 
 **MRT / LRT station:** the station card shows:
 - its lines and codes, e.g. `NS9 · North South Line`, `TE2 · Thomson-East Coast Line`,
@@ -86,7 +116,7 @@ Your ⭐ favourites always show first.
 
 ---
 
-## 5. 🧭 Directions
+## 6. 🧭 Directions
 
 Tap **🧭** at the top. The planner has three tabs:
 
@@ -131,7 +161,7 @@ Tap a route to see every step:
 - where to walk, and which **station exit** to use,
 - where to board, how many stops or stations, which direction the train is going ("towards Marina South Pier"), and where to get off,
 - live times for the buses,
-- your own walking notes for the destination, if you've saved any (see [Favourites](#7-favourites-and-saved-routes)).
+- your own walking notes for the destination, if you've saved any (see [Favourites](#8-favourites-and-saved-routes)).
 
 **Change a suggested route.** Tap a bus or train step to edit it:
 - **☑ / ☐** – tick or untick a bus to keep only the ones you want,
@@ -157,7 +187,7 @@ Trains run from about 5:30 am to 11:45 pm. Outside these hours the app shows bus
 
 ---
 
-## 6. I'm on board – bus or train
+## 7. I'm on board – bus or train
 
 Tap **🚌** at the top. Choose the tab: **🚌 Bus** or **🚇 MRT / LRT**. The app remembers which one you used last.
 
@@ -197,7 +227,7 @@ Lost or changed plans? Tap **🔄 Re-plan from here**.
 
 ---
 
-## 7. Favourites and saved routes
+## 8. Favourites and saved routes
 
 **Save a place:** tap **☆ Save** on a stop, station, address or a place in Directions. Choose an icon (🏠 🏫 🏢 …) and a name. Add **details** like a unit number, e.g. `#06-07 to 12`.
 
@@ -205,34 +235,44 @@ Lost or changed plans? Tap **🔄 Re-plan from here**.
 
 **Save a route:** open a route in Directions and tap **⭐ Save route**. Saved routes show at the top of 🧭 Directions.
 
+**Pinned buses:** the buses you've starred (★) at each stop – see [Bus stops](#5-bus-stops-and-stations).
+
 **Manage them:** ⚙ → **⭐ Favourites & saved routes**. You can reorder (↑), edit (✎), rename or delete them.
 
 **Move to another phone:** favourites are kept on this phone only.
 1. Tap **📤 Export (copy)** and send the copied text to your other phone, e.g. by message to yourself.
 2. On the other phone, tap **📥 Import** and paste it.
 
+Export and import include your places, saved routes and pinned buses.
+
 ---
 
-## 8. Map extras – buildings, weather, birds and sounds
+## 9. Map extras – buildings, weather, birds and sounds
 
 All of these are in ⚙ Settings.
 
 - **Theme:** Auto (yellow in the morning, white in the day, dark at night), or choose one.
 - **Colour buildings by use:** zoom in close to see homes, shops, schools and offices in different colours, with block numbers and names. Hide the legend with ✕ and bring it back with 🎨.
 - **Weather animation:** live rain and clouds from the NEA 2-hour forecast. ⚡ Lightning flashes when lightning is detected nearby. **Preview** cycles through all the effects. You can also dim the weather or turn it off during a trip.
-- **Day and night effects:** small orioles and crows on rooftops in the daytime that fly off when startled, and nightjars at night. They don't come out in the rain, but nightjars still call. Tap a bird to hear it. Use the **Bird frequency** slider to see them more or less often.
-- **Sounds:** gentle bells, rain and thunder during a trip, plus bird calls (oriole, crow, nightjar). Each one can be switched on or off. There are two volume sliders and **▶ Preview sounds**. During a trip, tap the 🔊 button to mute everything (🔇), and tap again to unmute.
+- **Day and night effects** – birds on the rooftops when you zoom in to street level:
+  - 🟡 **Orioles** and ⚫ **crows** in the daytime. They fly off when startled.
+  - 📢 **Koels** – the famous "ko-EL!" bird. A glossy black bird with a red eye that sits still on a rooftop. Loudest at dawn (about 5:30–8:30 am), a bit in the late afternoon, rarely at midday. It calls in rising series of up to 8 "ko-EL"s that get higher and louder, just like the real one. Switch it off in ⚙ if it drives you mad too.
+  - 🌙 **Nightjars** at night.
+  - Birds don't come out in the rain, but nightjars still call. Tap a bird to hear it. Use the **Bird frequency** slider to see them more or less often.
+- **Sounds:** gentle bells, rain and thunder during a trip, plus bird calls (oriole, crow, nightjar, koel). Each one can be switched on or off, and each bird has a ▶ button to hear it. There are two volume sliders and **▶ Preview sounds**. During a trip, tap the 🔊 button to mute everything (🔇), and tap again to unmute.
 
 ---
 
-## 9. Tips and troubleshooting
+## 10. Tips and troubleshooting
 
 | Problem | Try this |
 |---|---|
-| A new feature isn't there / app looks old | Check your version: tap ⚙, then tap the **Settings title 5 times**. Close the tab and open the link again |
+| A new feature isn't there / app looks old | Tap **"🔄 New version ready"** if you see it. Otherwise close the app (or tab) completely and open it again. To check your version: tap ⚙, then tap the **Settings title 5 times** |
+| Home-screen icon still looks old | Android can take a day to update it. To see it straight away, uninstall and install again. On iPhone, remove it and **Add to Home Screen** again |
 | "Live times not available" | You need an access code. Request one from zaniestp on GitHub (https://github.com/zaniestp), then enter it in ⚙ → Access code. If you already have one, check it's typed exactly right |
+| "📴 No signal" | The map and live times need the internet. Your favourites and saved routes still work |
 | No sound | Turn the media volume up. On iPhone, also switch off silent mode. During a trip, check the sound button shows 🔊, not 🔇 |
-| Location not found | Allow location for your browser in the phone settings, then tap ◎ |
+| Location not found | Allow location for your browser (or the installed app) in the phone settings, then tap ◎ |
 | Train position wrong | Tap the station you're at in the train view |
 | A bus in a saved route has changed | Open the route and tap the leg marked ⚠ → Swap |
 | Route seems odd | Times are estimates. Try ⚡ / 🔁 / 🚶 or edit the route |
@@ -241,7 +281,7 @@ Keep the screen on during a trip. The app tries to stop the phone from sleeping 
 
 ---
 
-## 10. Credits
+## 11. Credits
 
 Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 
@@ -251,6 +291,6 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - Map: OpenFreeMap · © OpenStreetMap contributors
 - Bus routes: sgbusdata
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
-- Bird recordings (nightjar, oriole, crow): zaniestp
+- Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
 To see the app version, tap ⚙, then tap the Settings title 5 times.
