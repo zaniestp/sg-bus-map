@@ -370,6 +370,7 @@
       <option value="off">Off</option>
     </select>
     <button class="btn" id="ltTestBtn" style="margin-top:10px;width:100%">⚡ Test lightning flash</button>
+    <label class="check big" style="margin-top:10px"><input type="checkbox" id="notifChk"> 🔔 Stop alerts as notifications when I'm in another app</label>
     <label class="check big" style="margin-top:10px"><input type="checkbox" id="fxChk"> Day and night effects (rooftop birds, nightjars)</label>
     <div class="sub" style="margin-top:8px">Bird frequency · <b id="birdFreqTxt"></b></div>
     <input type="range" id="birdFreq" min="0" max="100" step="10" style="width:100%" aria-label="How often birds appear">
@@ -428,7 +429,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.5', APP_DATE = '1 Dec 2026';
+const APP_VERSION = '5.6', APP_DATE = '2 Dec 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -2172,7 +2173,30 @@ function setTopMode(text) {
   if (!browse) $('routeBar').hidden = true;
   setLayerVisible('all-stops', browse);
 }
+// ---------- alerts as phone notifications when the app is in the background ----------
+// Android shows them as a pop-up banner on top of whatever app is open (and on the lock screen).
+const NOTIF = {
+  on: () => store.get('notifOn') !== '0',
+  ok: () => typeof Notification !== 'undefined' && Notification.permission === 'granted'
+};
+function askNotif() {                                 // once, when a trip starts (needs the tap that started it)
+  if (!NOTIF.on() || typeof Notification === 'undefined' || Notification.permission !== 'default' || store.get('notifAsked')) return;
+  store.set('notifAsked', '1');
+  try { Notification.requestPermission().then(p => { if (p === 'granted') toast('🔔 Stop alerts will pop up even when you use other apps'); }); } catch {}
+}
+function notifyBg(title, body, opt = {}) {
+  if (!document.hidden || !NOTIF.on() || !NOTIF.ok()) return;
+  const o = { body, tag: 'sgbus-alert', renotify: true, requireInteraction: !!opt.urgent, icon: 'icon-192.png', badge: 'icon-192.png',
+              vibrate: opt.urgent ? [600, 200, 600, 200, 600] : [300, 150, 300], data: { url: location.href } };
+  (navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.ready.then(r => r.showNotification(title, o))
+                                                                   : Promise.reject()).catch(() => { try { new Notification(title, o); } catch {} });
+}
+document.addEventListener('visibilitychange', () => {        // back in the app: the pop-up has done its job
+  if (document.hidden || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(r => r.getNotifications({ tag: 'sgbus-alert' })).then(l => l.forEach(n => n.close())).catch(() => {});
+});
 function showAlert(title, text, red) {
+  notifyBg(title, text, { urgent: red });
   $('alertTitle').textContent = title; $('alertText').textContent = text;
   $('alertBox').className = red ? 'red' : ''; $('alertBox').hidden = false;
   clearTimeout(showAlert._t); showAlert._t = setTimeout(() => $('alertBox').hidden = true, 20000);
@@ -2959,6 +2983,7 @@ function enterMode(m, chip) {
   if (typeof updateWxChip === 'function') setTimeout(updateWxChip, 0);
   setLayerVisible('me', m !== 'onboard');
   keepAwake(m === 'onboard' || m === 'waiting' || m === 'journey' || m === 'train');
+  if (m === 'onboard' || m === 'waiting' || m === 'journey' || m === 'train') askNotif();
   if (m !== 'onboard') { $('followBtn').hidden = true; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); }
   try { const ob = m === 'onboard'; map.setPaintProperty('route-line', 'line-width', ob ? ROUTE_W.onboard : ROUTE_W.normal); map.setPaintProperty('route-casing', 'line-width', ob ? ROUTE_W.casingOnboard : ROUTE_W.casing); } catch {}
 }
@@ -3758,7 +3783,7 @@ function tripProgress() {
   const R = T.R, left = stopsLeft(T);
   const ahead = R.stopCh.findIndex(c => c > T.disp + 20);
   const name = stopName(R.codes[T.alightIdx]);
-  if (left <= ALERT_STOPS && left > 1 && !T.alerts.first) {
+  if (left <= ALERT_STOPS + (document.hidden ? 1 : 0) && left > 1 && !T.alerts.first) {   // in the background: one stop earlier
     T.alerts.first = true;
     showAlert(left + ' stops to go', 'Next: ' + stopName(R.codes[ahead]) + ' (' + R.codes[ahead] + '), then your stop: ' + name + ' (' + R.codes[T.alightIdx] + ').');
     buzz([300, 150, 300]); beep(2);
@@ -3799,6 +3824,7 @@ function onArrived() {
   const code = T.R.codes[T.alightIdx], fromNo = T.no;
   if (state.journey && jArrived(code, fromNo)) return;
   buzz([200, 100, 200]); beep(2);
+  notifyBg('🏁 You have arrived', stopName(code) + ' (' + code + ')');
   $('alertBox').hidden = true;
   enterMode('arrived', '📍 ' + stopName(code) + ' · ' + code);
   setPoll(null); clearRoute();
@@ -5138,7 +5164,7 @@ function jArrived(code, no) {
   if (!o || (o.alight !== code && distM(stopLL(o.alight), stopLL(code)) > 200)) return false;
   buzz([200, 100, 200]); beep(2); $('alertBox').hidden = true;
   stopTrip();
-  if (JR.i < JR.J.legs.length - 1) { JR.i++; toast('🔁 Change here – next: ' + legText(JR.J.legs[JR.i])); jStep(); return true; }
+  if (JR.i < JR.J.legs.length - 1) { JR.i++; toast('🔁 Change here – next: ' + legText(JR.J.legs[JR.i])); notifyBg('🔁 Change here', 'Next: ' + legText(JR.J.legs[JR.i]) + ' at ' + stopName(JR.J.legs[JR.i].board), { urgent: true }); jStep(); return true; }
   jFinal(code);
   return true;
 }
@@ -5287,11 +5313,16 @@ function trainTick(force) {
   const ll = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   if (map.getSource('sel-stop')) map.getSource('sel-stop').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: {} });
   if (moved || force) { if (T.follow !== false) map.easeTo({ center: ll, duration: 900 }); }
+  // in the background: a heads-up two stations before
+  if (document.hidden && !T.warned2 && !T.warned && n >= 4 && cur >= n - 3) {
+    T.warned2 = true;
+    notifyBg('🚇 2 stations to go', 'Then get off at ' + stopName(T.alight) + ' · ' + stnCode(T.alight, T.no));
+  }
   // get off at the next station
   if (!T.warned && n >= 2 && cur >= n - 2 && e >= T.tt[n - 2] - 0.2) {
     T.warned = true; buzz([300, 120, 300]); beep(3);
     const e2 = trainExitHint();
-    showAlert('🔔 Get off at the next station', stopName(T.alight) + ' · ' + stnCode(T.alight, T.no) + (e2 ? ' · use ' + exitTxt(e2) : ''));
+    showAlert('🔔 Get off at the next station', stopName(T.alight) + ' · ' + stnCode(T.alight, T.no) + (e2 ? ' · use ' + exitTxt(e2) : ''), true);
   }
   if (!T.due && e >= T.tt[n - 1]) { T.due = true; }
   paintTrain();
@@ -5611,6 +5642,13 @@ function paintSetVer() {
     .catch(() => { el.textContent = 'App v' + APP_VERSION + ' · Worker: not reachable'; });
 }
 $('settingsBtn').addEventListener('click', paintSetVer);
+$('settingsBtn').addEventListener('click', () => { $('notifChk').checked = NOTIF.on() && (typeof Notification === 'undefined' || Notification.permission !== 'denied'); });
+$('notifChk').onchange = () => {
+  store.set('notifOn', $('notifChk').checked ? '1' : '0');
+  if (!$('notifChk').checked || typeof Notification === 'undefined') return;
+  if (Notification.permission === 'denied') { $('notifChk').checked = false; toast('🔕 Notifications are blocked – allow them for this site in your phone or browser settings', 5000); return; }
+  if (Notification.permission === 'default') Notification.requestPermission().then(p => { if (p !== 'granted') { $('notifChk').checked = false; toast('🔕 Notifications not allowed'); } });
+};
 $('settingsBtn').onclick = () => { $('apiInput').value = API; $('codeInput').value = store.get('accessCode') || ''; $('themeSel').value = themeChoice(); $('bldgChk').checked = BLDG.on; $('wxSel').value = WX.mode; $('wxTripSel').value = WX.trip; $('testResult').textContent = ''; for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar', 'Koel']) $('snd' + k).checked = SND.on(k.toLowerCase());
   $('callVol').value = Math.round(callVol() * 80);
   $('fxChk').checked = fxOn();

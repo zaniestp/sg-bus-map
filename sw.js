@@ -8,7 +8,7 @@
 //                     same: saved copy first, refreshed in the background, so the app can open without signal
 // Never kept: live bus times, weather, OneMap, map tiles and anything else from other websites.
 
-const VERSION = '5.5';
+const VERSION = '5.6';
 const CACHE = 'sgbus3d-' + VERSION;
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
@@ -25,6 +25,16 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+
+// tapping a stop alert brings SGBus3D back to the front
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of all) if (c.url.startsWith(self.registration.scope)) return c.focus();
+    return self.clients.openWindow((e.notification.data && e.notification.data.url) || './');
+  })());
+});
 
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
