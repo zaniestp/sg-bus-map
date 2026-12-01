@@ -142,6 +142,9 @@
   .field { width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; }
   .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 10px; color: var(--muted); }
   .stoplist { max-height: 34vh; overflow-y: auto; margin-top: 8px; border-top: 1px solid #eee; }
+  .stopitem.near { background: rgba(37,99,235,.10); }
+  .stopitem.sel { box-shadow: inset 4px 0 0 var(--blue); }
+  .gobtn { flex: none; margin-left: 6px; padding: 6px 10px; }
   .stopitem { display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-bottom: 1px solid #eee; cursor: pointer; }
   .seq { background: var(--blue); color: #fff; font-weight: 700; font-size: 12px; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; flex: none; }
   .stopitem .nm { flex: 1; font-size: 15px; }
@@ -424,7 +427,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.2', APP_DATE = '29 Nov 2026';
+const APP_VERSION = '5.3', APP_DATE = '1 Dec 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -2973,7 +2976,48 @@ function showService(no, dir = 0) {
   requestAnimationFrame(placeChips);
   history.replaceState(null, '', '?service=' + encodeURIComponent(no));
   setPoll(pollBrowse);
+  state.svcList = { no, dir: R.dir, scroll: null, focus: null };
+  openSvcList();
 }
+// ---------- stop list for the bus you're viewing: tap a stop for its details, 📍 to zoom to it ----------
+function zoomStop(code) {                                  // fly to the stop, keeping it above the panel
+  const ll = stopLL(code); if (!ll) return;
+  const ph = $('panel') && !$('panel').hidden ? $('panel').offsetHeight : 0;
+  map.flyTo({ center: ll, zoom: 17.6, pitch: 55, duration: 1000, padding: { top: 90, bottom: Math.min(ph, innerHeight * 0.6), left: 0, right: 0 } });
+  map.getSource('sel-stop') && map.getSource('sel-stop').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: {} });
+}
+const goBtn = code => h('button', { class: 'pill sm gobtn', title: 'Zoom the map to this stop', 'aria-label': 'Zoom to ' + stopName(code),
+  onclick: e => { e.stopPropagation(); zoomStop(code); } }, '📍');
+function openSvcList() {
+  const L = state.svcList, R = state.R; if (!L || !R || R.no !== L.no) return;
+  const s = state.services[R.no];
+  // the stop nearest you (if your location is recent and you're close to the route)
+  let near = -1;
+  if (state.user && Date.now() - state.user.t < 5 * 60000) {
+    let bd = 600; R.codes.forEach((c, i) => { const ll = stopLL(c); if (ll) { const d = distM(state.user.ll, ll); if (d < bd) { bd = d; near = i; } } });
+  }
+  const focusIdx = L.focus ? R.codes.indexOf(L.focus) : near;
+  const list = h('div', { class: 'stoplist', id: 'svcStops', style: 'max-height:42vh' }, R.codes.map((c, i) => {
+    const st = state.stops[c]; if (!st) return null;
+    return h('div', { class: 'stopitem' + (i === near ? ' near' : '') + (c === L.focus ? ' sel' : ''), 'data-i': i,
+        onclick: () => { L.scroll = $('svcStops') ? $('svcStops').scrollTop : null; L.focus = c; openStop(c, { fromList: true }); } },
+      h('span', { class: 'seq' }, String(i + 1)),
+      h('div', { class: 'nm' }, st[2] + (i === near ? ' · 📍 near you' : ''), h('small', null, c + ' · ' + st[3])),
+      goBtn(c));
+  }));
+  setPanelKeyed('svc:' + R.no + ':' + R.dir,
+    panelHead('🚌 ' + R.no + ' → ' + R.dest, closeSvcList),
+    h('div', { class: 'sub' }, R.codes.length + ' stops · ' + (R.length / 1000).toFixed(1) + ' km · tap a stop for its buses, 📍 to zoom to it'),
+    s && s.routes.length > 1 ? h('div', { class: 'row', style: 'margin:2px 0 4px' }, h('button', { class: 'pill sm', onclick: () => showService(R.no, R.dir === 0 ? 1 : 0) }, '⇄ Other direction')) : null,
+    list);
+  setPanelSummary(() => '🚌 ' + R.no + ' → ' + R.dest + ' · ' + R.codes.length + ' stops');
+  requestAnimationFrame(() => {
+    const box = $('svcStops'); if (!box) return;
+    if (L.scroll != null) box.scrollTop = L.scroll;
+    else if (focusIdx >= 0) { const el = box.querySelector('[data-i="' + focusIdx + '"]'); if (el) box.scrollTop = Math.max(0, el.offsetTop - box.offsetTop - box.clientHeight / 3); }
+  });
+}
+function closeSvcList() { if (state.svcList) state.svcList.scroll = null; hidePanel(); }
 async function pollBrowse() {
   const R = state.R, token = state.pollToken; if (!R) return;
   const n = R.codes.length, step = Math.max(1, Math.ceil((n - 1) / 20)), idxs = [];
@@ -2991,6 +3035,7 @@ async function pollBrowse() {
   }
 }
 function clearService() {
+  state.svcList = null;
   setPoll(null); clearRoute();
   $('routeBar').hidden = true; $('q').value = ''; hidePanel(); $('results').hidden = true;
   map.getSource('road-stops').setData(emptyFC());
@@ -3130,7 +3175,7 @@ function showRoad(rd) {
     h('div', { class: 'stoplist', style: 'max-height:40vh' }, list.map(x => h('div', { class: 'stopitem', onclick: () => goToStop(x.code, true) },
       h('span', { class: 'seq', style: 'background:#ff9100' }, '🚏'),
       h('div', { class: 'nm' }, x.st[2], h('small', null, x.code + ' · ' + (state.stopServices[x.code] || []).join(', '))),
-      h('span', { class: 'meta' }, fmtDist(x.d))))));
+      h('span', { class: 'meta' }, fmtDist(x.d)), goBtn(x.code)))));
 }
 $('q').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => { if (document.activeElement === $('q')) { if (!$('q').value.trim()) { $('results').hidden = true; return renderMyStops(); } renderResults(runSearch($('q').value)); renderFavResults($('q').value); scheduleAddrSearch($('q').value); } }, 120); });
 $('q').addEventListener('focus', () => { if ($('q').value.trim()) renderResults(runSearch($('q').value)); else renderMyStops(); });
@@ -3188,8 +3233,9 @@ $('clearBtn').onclick = clearService;
 refreshButton(() => pollBrowse(), $('routeRefresh'));
 
 // Stop sheet (browse): live arrivals first
-function openStop(code) {
+function openStop(code, opt = {}) {
   const st = state.stops[code]; if (!st) return;
+  const L = state.svcList, onList = L && state.R && state.R.no === L.no && state.R.codes.includes(code);
   state.sheetStop = code;
   map.getSource('sel-stop').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [st[0], st[1]] }, properties: {} });
   updateShelters(code);
@@ -3203,6 +3249,9 @@ function openStop(code) {
   setPanelKeyed('stop:' + code,
     panelHead((saved ? '★ ' : '') + st[2], closeStop, null, () => loadArrivals(code)),
     h('div', { class: 'sub' }, code + ' · ' + st[3] + (state.user ? ' · ' + fmtDist(distM(state.user.ll, [st[0], st[1]])) + ' away' : '')),
+    h('div', { class: 'row', style: 'margin:2px 0 4px' },
+      onList ? h('button', { class: 'pill sm', onclick: () => { L.focus = code; openSvcList(); } }, '‹ ' + L.no + ' stops') : null,
+      h('button', { class: 'pill sm primary', onclick: () => zoomStop(code) }, '📍 Go')),
     (state.R && (state.stopServices[code] || []).includes(state.R.no)) ? h('div', { id: 'selSvc' }) : null,
     h('h3', null, 'Live arrivals ', h('span', { id: 'arrUpdated', style: 'text-transform:none;letter-spacing:0' })),
     sortSw,
@@ -3214,7 +3263,7 @@ function openStop(code) {
             : h('button', { class: 'pill', onclick: () => favEdit(stopPlace(code), () => openStop(code)) }, '☆ Save stop')),
     h('div', { class: 'note', style: 'font-size:12px' }, 'Tap ☆ to pin a bus to the top at this stop · tap a bus number to see its route · tap Track to follow the next bus coming here.'));
   setPanelSummary(() => '🚏 ' + st[2] + (st[2].length <= 16 ? ' ' + code : '') + (state.stopFirst ? ' · ' + state.stopFirst : ''));
-  map.easeTo({ center: [st[0], st[1]], zoom: Math.max(map.getZoom(), 16), duration: 700 });
+  if (!opt.fromList) map.easeTo({ center: [st[0], st[1]], zoom: Math.max(map.getZoom(), 16), duration: 700 });   // from the list: the map stays on the route
   clearInterval(state.sheetTimer);
   loadArrivals(code);
   state.sheetTimer = setInterval(() => { if (!document.hidden && state.sheetStop === code) loadArrivals(code); }, POLL_MS);
@@ -3246,7 +3295,9 @@ function renderSelSvc(code, live) {
 function showRouteFrom(no, code) {
   const sv = state.services[no]; if (!sv) return toast('No route data for ' + no);
   const d = sv.routes.findIndex(r => r.includes(code));
-  showService(no, Math.max(0, d)); openStop(code);
+  showService(no, Math.max(0, d));
+  if (state.svcList) state.svcList.focus = code;
+  openStop(code);
 }
 // ---------- favourite buses per stop (★ pinned to the top) ----------
 const SVCFAV = {
