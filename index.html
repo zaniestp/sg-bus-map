@@ -428,7 +428,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.4', APP_DATE = '1 Dec 2026';
+const APP_VERSION = '5.5', APP_DATE = '1 Dec 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -1408,7 +1408,9 @@ function closeAddrCard() { $('addrCard').hidden = true; $('addrCard').innerHTML 
 function openAddrCard(addrs, title) {
   closeStopCard();
   const box = $('addrCard'); box.innerHTML = '';
-  box.append(h('div', { class: 'hd' }, h('span', null, title || (addrs.length > 1 ? '🏢 ' + addrs.length + ' addresses in this building' : '🏢 Address')),
+  if (sbClaim('addr')) SB.card = true; else SB.card = false;
+  box.append(h('div', { class: 'hd' }, SB.card ? h('button', { onclick: () => navBack(), 'aria-label': 'Back to results', style: 'margin-right:6px' }, '‹') : null,
+    h('span', null, title || (addrs.length > 1 ? '🏢 ' + addrs.length + ' addresses in this building' : '🏢 Address')),
     h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')));
   for (const a of addrs) {
     const L = addrLines(a);
@@ -1448,13 +1450,13 @@ async function addrSearch(q) {
   if (r.ok) ADDR.cache.set(k, res);
   return res;
 }
-function scheduleAddrSearch(q) {
+function scheduleAddrSearch(q, force) {
   clearTimeout(ADDR.t); const my = ++ADDR.seq;
   const qq = q.trim();
   if (!looksLikeAddress(qq) && !(qq.length >= 3 && /[a-z]{3}/i.test(qq))) return;   // postal codes, blocks – and building names
   ADDR.t = setTimeout(async () => {
     let res = []; try { res = await addrSearch(q); } catch {}
-    if (my !== ADDR.seq || document.activeElement !== $('q')) return;
+    if (my !== ADDR.seq || (!force && document.activeElement !== $('q'))) return;
     const box = $('results');
     box.querySelectorAll('.addrres').forEach(x => x.remove());
     if (!res.length) return;
@@ -1464,7 +1466,7 @@ function scheduleAddrSearch(q) {
       box.append(h('div', { class: 'res addrres', onclick: () => { hideResults(); goToAddress(a); } },
         h('span', { class: 'ic road' }, '🏢'), h('div', { class: 'tx' }, L.main, h('small', null, L.sub)))); }
     box.hidden = false;
-  }, 450);
+  }, force ? 0 : 450);
 }
 function goToAddress(a) {
   $('q').value = addrLines(a).main;
@@ -2092,6 +2094,8 @@ $('locateBtn').onclick = () => {
 const panelState = { key: null, hidden: false, summary: null };
 function setPanel(...nodes) { return setPanelKeyed(null, ...nodes); }
 function setPanelKeyed(key, ...nodes) {
+  sbClaim(key);
+  if (SB.key && sbFamily(key, SB.key) && state.mode === 'browse') nodes.unshift(h('div', { class: 'row', style: 'margin:0 0 2px' }, sbButton()));
   if (!key || key !== panelState.key) panelState.hidden = false;
   panelState.key = key;
   panelState.summary = null;
@@ -3001,7 +3005,7 @@ function openSvcList() {
   const list = h('div', { class: 'stoplist', id: 'svcStops', style: 'max-height:42vh' }, R.codes.map((c, i) => {
     const st = state.stops[c]; if (!st) return null;
     return h('div', { class: 'stopitem' + (i === near ? ' near' : '') + (c === L.focus ? ' sel' : ''), 'data-i': i,
-        onclick: () => { L.scroll = $('svcStops') ? $('svcStops').scrollTop : null; L.focus = c; openStop(c, { fromList: true }); } },
+        onclick: () => { L.scroll = $('svcStops') ? $('svcStops').scrollTop : null; L.focus = c; pushNav(() => { L.focus = c; openSvcList(); }); openStop(c, { fromList: true }); } },
       h('span', { class: 'seq' }, String(i + 1)),
       h('div', { class: 'nm' }, st[2] + (i === near ? ' · 📍 near you' : ''), h('small', null, c + ' · ' + st[3])),
       goBtn(c));
@@ -3123,6 +3127,49 @@ function renderResults(r) {
   box.hidden = false; box.scrollTop = 0;
 }
 function hideResults() { clearTimeout(searchT); $('results').hidden = true; $('q').blur(); }
+// ---------- ‹ back: to the search results, and the phone's Back button ----------
+// NAV is a stack of "go back" steps; each one also has a browser history entry, so the phone's
+// Back button (and iPhone swipe-back) walks the same steps. The on-screen ‹ buttons call navBack().
+const NAV = { stack: [], skip: 0 };
+function pushNav(fn) { NAV.stack.push(fn); try { history.pushState({ nav: NAV.stack.length }, ''); } catch {} }
+function navBack() { if (NAV.stack.length) history.back(); }
+function navReset() {                               // new search / restart: forget the steps (and their history entries)
+  const n = NAV.stack.length; NAV.stack = [];
+  if (n) { NAV.skip++; try { history.go(-n); } catch { NAV.skip--; } }
+}
+window.addEventListener('popstate', () => {
+  if (NAV.skip) { NAV.skip--; return; }
+  const fn = NAV.stack.pop(); if (fn) fn();
+});
+// the search you came from: words, scroll position, and which panel it opened
+const SB = { q: '', scroll: 0, key: null, pending: 0, card: false };
+$('results').addEventListener('click', e => {
+  if (!e.target.closest('.res')) return;
+  navReset();
+  SB.q = $('q').value; SB.scroll = $('results').scrollTop; SB.key = null; SB.card = false; SB.pending = Date.now();
+}, true);
+function sbFamily(a, b) {                           // same panel, or the same bus in the other direction
+  if (!a || !b) return false; if (a === b) return true;
+  const pa = a.split(':'), pb = b.split(':'); return pa[0] === 'svc' && pb[0] === 'svc' && pa[1] === pb[1];
+}
+const sbButton = () => h('button', { class: 'pill sm', onclick: () => navBack() }, '‹ Results');
+function sbClaim(key) {                             // the first panel opened right after tapping a result
+  if (!SB.pending || Date.now() - SB.pending > 6000) return false;
+  SB.pending = 0; SB.key = key;
+  pushNav(restoreResults);
+  return true;
+}
+function restoreResults() {
+  closeAddrCard(); if (typeof closeStopCard === 'function') closeStopCard();
+  SB.key = null; SB.card = false;
+  if (state.mode === 'browse') hidePanel();
+  const q = SB.q; $('q').value = q;
+  if (!q.trim()) return renderMyStops();
+  renderResults(runSearch(q)); renderFavResults(q); scheduleAddrSearch(q, true);
+  const box = $('results'); box.hidden = false;
+  const put = () => { box.scrollTop = SB.scroll; };
+  requestAnimationFrame(put); setTimeout(put, 700);   // again once the OneMap addresses are in
+}
 function favMatches(q) {
   const ql = q.trim().toLowerCase(); if (ql.length < 2) return [];
   return FAV.list().filter(f => (f.name + ' ' + (f.details || '') + ' ' + (f.addr || '')).toLowerCase().includes(ql));
@@ -3178,7 +3225,7 @@ function showRoad(rd) {
       h('div', { class: 'nm' }, x.st[2], h('small', null, x.code + ' · ' + (state.stopServices[x.code] || []).join(', '))),
       h('span', { class: 'meta' }, fmtDist(x.d)), goBtn(x.code)))));
 }
-$('q').addEventListener('input', () => { clearTimeout(searchT); searchT = setTimeout(() => { if (document.activeElement === $('q')) { if (!$('q').value.trim()) { $('results').hidden = true; return renderMyStops(); } renderResults(runSearch($('q').value)); renderFavResults($('q').value); scheduleAddrSearch($('q').value); } }, 120); });
+$('q').addEventListener('input', () => { SB.key = null; SB.pending = 0; navReset(); clearTimeout(searchT); searchT = setTimeout(() => { if (document.activeElement === $('q')) { if (!$('q').value.trim()) { $('results').hidden = true; return renderMyStops(); } renderResults(runSearch($('q').value)); renderFavResults($('q').value); scheduleAddrSearch($('q').value); } }, 120); });
 $('q').addEventListener('focus', () => { if ($('q').value.trim()) renderResults(runSearch($('q').value)); else renderMyStops(); });
 // ⭐ My stops: saved stops with their pinned buses' next times, shown when the search box is empty
 async function renderMyStops() {
@@ -3251,7 +3298,7 @@ function openStop(code, opt = {}) {
     panelHead((saved ? '★ ' : '') + st[2], closeStop, null, () => loadArrivals(code)),
     h('div', { class: 'sub' }, code + ' · ' + st[3] + (state.user ? ' · ' + fmtDist(distM(state.user.ll, [st[0], st[1]])) + ' away' : '')),
     h('div', { class: 'row', style: 'margin:2px 0 4px' },
-      onList ? h('button', { class: 'pill sm', onclick: () => { L.focus = code; openSvcList(); } }, '‹ ' + L.no + ' stops') : null,
+      onList ? h('button', { class: 'pill sm', onclick: () => { if (opt.fromList) navBack(); else { L.focus = code; openSvcList(); } } }, '‹ ' + L.no + ' stops') : null,
       h('button', { class: 'pill sm primary', onclick: () => zoomStop(code) }, '📍 Go')),
     (state.R && (state.stopServices[code] || []).includes(state.R.no)) ? h('div', { id: 'selSvc' }) : null,
     h('h3', null, 'Live arrivals ', h('span', { id: 'arrUpdated', style: 'text-transform:none;letter-spacing:0' })),
@@ -5429,6 +5476,7 @@ $('restartBtn').onclick = confirmRestart;
 $('restartNo').onclick = () => $('confirmRestart').hidden = true;
 $('restartYes').onclick = () => { $('confirmRestart').hidden = true; resetAll(); };
 function resetAll() {
+  SB.key = null; SB.pending = 0; navReset();
   closeAddrCard();
   setPoll(null);
   stopTrip();
