@@ -428,7 +428,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.3.1', APP_DATE = '1 Dec 2026';
+const APP_VERSION = '5.4', APP_DATE = '1 Dec 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -5145,32 +5145,92 @@ function startTrain(o) {                       // o: { no, dir, board, alight, j
   for (let k = p.bi; k <= p.ai; k++) { seq.push(jpCode(RR.st[k])); tt.push(RR.cum[k] - RR.cum[p.bi]); }
   setPoll(null); clearRoute(); $('alertBox').hidden = true;
   enterMode('train', modeIcon(o.no) + ' ' + noLabel(o.no) + ' → ' + RAIL.by[o.alight].name);
-  state.train = { ...o, seq, tt, t0: Date.now(), shift: 0, speed: o.sim ? 12 : 1, warned: false, due: false, cur: 0 };
+  state.train = { ...o, seq, tt, t0: Date.now(), shift: 0, speed: o.sim ? 12 : 1, warned: false, due: false, cur: 0, src: 'time' };
+  motionStart();
   drawTrainRoute(true);
   renderTrainPanel();
   state.train.timer = setInterval(trainTick, 1000);
   trainTick();
 }
-function stopTrain() { const T = state.train; if (!T) return; clearInterval(T.timer); state.train = null; }
+function stopTrain() { const T = state.train; if (!T) return; clearInterval(T.timer); state.train = null; motionStop(); }
 function trainElapsed(T) { return (Date.now() - T.t0) / 60000 * T.speed + T.shift; }
 function trainHere() { const T = state.train; return T ? T.seq[T.cur] : null; }
-function trainSetAt(k) {                       // "I'm at this station now"
+function trainSetAt(k, src) {                  // "I'm at this station now" (src: 'gps' | 'motion' | undefined = you)
   const T = state.train; if (!T) return;
   k = Math.max(0, Math.min(T.seq.length - 1, k));
+  T.src = src || 'you'; T.srcAt = Date.now();
   T.shift += T.tt[k] - trainElapsed(T) + 0.05;
   if (k < T.seq.length - 2) T.warned = false;
   if (k < T.seq.length - 1) T.due = false;
   trainTick(true);
 }
-function trainOnFix(ll, acc) {                 // GPS near a station on the way → move on to it
-  const T = state.train; if (!T || acc > 250) return;
-  let best = null;
-  T.seq.forEach((c, k) => { const d = distM(ll, stopLL(c)); if (d < 300 && (!best || d < best.d)) best = { k, d }; });
-  if (best && best.k > T.cur) trainSetAt(best.k);
-  if (best && best.k === T.seq.length - 1) trainArrive();
+// Location near a station on the way → move on to it.
+// Underground the phone often still guesses its place from station Wi-Fi / phone signal (100–600 m),
+// which is enough when the nearest station is clearly nearer than the others (stations are ~1 km apart).
+function trainOnFix(ll, acc) {
+  const T = state.train; if (!T || !(acc <= 600)) return;
+  const ds = T.seq.map((c, k) => ({ k, d: distM(ll, stopLL(c)) })).sort((a, b) => a.d - b.d);
+  const best = ds[0], second = ds[1], reach = 300 + Math.max(0, acc - 150) * 0.6;
+  if (!best || best.d > reach) return;
+  if (acc > 150 && second && second.d - best.d < Math.max(250, acc * 0.5)) return;      // rough fix, two stations about as close: don't guess
+  T.gpsAt = Date.now();
+  if (best.k > T.cur) trainSetAt(best.k, 'gps');
+  else if (best.k === T.cur) { T.src = 'gps'; T.srcAt = Date.now(); }
+  if (best.k === T.seq.length - 1 && acc <= 150) trainArrive();                          // only a good fix ends the ride by itself
+}
+// ---------- counting stations with the motion sensor (works underground) ----------
+// Every second: how much is the phone shaking? A moving train rumbles; a train standing at a platform is quiet.
+// A stop that lasts a while, when the time estimate says we're more than halfway to the next station,
+// = we've reached that station. A long stop in between (held in a tunnel) pauses the time estimate.
+const MOTION = { on: false, samples: [], g: null, state: 'unknown', cand: null, candAt: 0, stillAt: 0, snapped: false, lastStep: 0, STILL: 0.09, MOVE: 0.18, HOLD: 6000 };
+function motionStart() {
+  MOTION.samples = []; MOTION.g = null; MOTION.state = 'unknown'; MOTION.cand = null; MOTION.snapped = false;
+  if (MOTION.on || typeof DeviceMotionEvent === 'undefined') return;
+  const go = () => { if (!MOTION.on) { window.addEventListener('devicemotion', onDeviceMotion); MOTION.on = true; } };
+  if (typeof DeviceMotionEvent.requestPermission === 'function') DeviceMotionEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});   // iPhone asks once
+  else go();
+}
+function motionStop() { if (MOTION.on) window.removeEventListener('devicemotion', onDeviceMotion); MOTION.on = false; }
+function onDeviceMotion(e) {
+  let x, y, z;
+  const a = e.acceleration;
+  if (a && a.x != null) { x = a.x; y = a.y; z = a.z; }
+  else {                                                        // no gravity-free reading: take gravity out ourselves
+    const r = e.accelerationIncludingGravity; if (!r || r.x == null) return;
+    if (!MOTION.g) MOTION.g = [r.x, r.y, r.z];
+    MOTION.g = MOTION.g.map((v, i) => v * 0.92 + [r.x, r.y, r.z][i] * 0.08);
+    x = r.x - MOTION.g[0]; y = r.y - MOTION.g[1]; z = r.z - MOTION.g[2];
+  }
+  motionSample(Math.hypot(x, y, z), Date.now());
+}
+function motionSample(m, now) {
+  const M = MOTION; M.samples.push([now, m]);
+  while (M.samples.length && now - M.samples[0][0] > 2000) M.samples.shift();
+  if (now - M.lastStep < 1000) return;
+  M.lastStep = now;
+  const rms = Math.sqrt(M.samples.reduce((s, x) => s + x[1] * x[1], 0) / M.samples.length);
+  const want = rms < M.STILL ? 'still' : rms > M.MOVE ? 'moving' : null;
+  if (!want || want === M.state) { M.cand = null; return; }
+  if (M.cand !== want) { M.cand = want; M.candAt = now; return; }
+  if (now - M.candAt < M.HOLD) return;
+  // confirmed change
+  const was = M.state; M.state = want; M.cand = null;
+  if (want === 'still') { M.stillAt = M.candAt; M.snapped = false; if (was === 'moving') trainMotionStop(); }
+}
+function trainMotionStop() {                       // the train has stopped after moving
+  const T = state.train; if (!T) return;
+  if (T.gpsAt && Date.now() - T.gpsAt < 60000) return;      // a recent location fix knows better
+  const e = trainElapsed(T), cur = T.cur, nx = cur + 1;
+  if (nx >= T.seq.length) return;
+  if (e >= T.tt[cur] + 0.5 * (T.tt[nx] - T.tt[cur])) { MOTION.snapped = true; trainSetAt(nx, 'motion'); }
+}
+function trainMotionHold(dtMin) {                  // standing still beyond a normal stop: don't let the estimate run ahead
+  const T = state.train; if (!T || MOTION.state !== 'still' || !MOTION.stillAt) return;
+  if (Date.now() - MOTION.stillAt > 40000) T.shift -= dtMin * T.speed;
 }
 function trainTick(force) {
   const T = state.train; if (!T || state.mode !== 'train') return;
+  const now = Date.now(); if (T.lastTick) trainMotionHold((now - T.lastTick) / 60000); T.lastTick = now;
   const e = trainElapsed(T), n = T.seq.length;
   let cur = 0; for (let k = 0; k < n; k++) if (T.tt[k] <= e) cur = k;
   const moved = cur !== T.cur; T.cur = cur;
@@ -5206,9 +5266,10 @@ function renderTrainPanel() {
     panelHead(modeIcon(T.no) + ' ' + noLabel(T.no) + ' ' + stnTowards(T.no, T.dir, T.board), null),
     h('div', { class: 'big', id: 'trNext', style: 'font-size:18px' }, ''),
     h('div', { class: 'sub', id: 'trOff' }, ''),
+    h('div', { class: 'meta', id: 'trSrc' }, ''),
     T.journey ? jTripLine() : null,
     h('div', { class: 'stoplist', id: 'trList', style: 'max-height:34vh' }, rows),
-    h('div', { class: 'meta', style: 'margin:4px 0' }, 'Times are estimates. Tap the station you are at to correct them.'),
+    h('div', { class: 'meta', style: 'margin:4px 0' }, 'Times are estimates. The app also uses your location and the train\'s stops. Tap the station you are at to correct it.'),
     h('div', { class: 'row' },
       h('button', { class: 'pill', onclick: () => trainSetAt(state.train.cur - 1) }, '◀'),
       h('button', { class: 'pill', onclick: () => trainSetAt(state.train.cur + 1) }, '▶'),
@@ -5223,6 +5284,13 @@ function paintTrain() {
   const nE = $('trNext'), oE = $('trOff');
   if (nE) nE.textContent = T.due ? '🏁 You should be at ' + RAIL.by[T.alight].name + ' now' :
     (nxt === n - 1 ? '🔔 Next: ' : 'Next: ') + RAIL.by[T.seq[nxt]].name + ' · ' + stnCode(T.seq[nxt], T.no) + ' · ≈ ' + Math.max(0, Math.round((T.tt[nxt] - e) / T.speed)) + ' min';
+  const sE = $('trSrc');
+  if (sE) {
+    const fresh = T.srcAt && Date.now() - T.srcAt < 3 * 60000;
+    sE.textContent = MOTION.on && MOTION.state === 'still' && !MOTION.snapped && Date.now() - MOTION.stillAt > 40000 ? '⏸ Train standing still – the times are paused'
+                   : fresh && T.src === 'gps' ? '📍 Position from your location' : fresh && T.src === 'motion' ? '🧭 Position from the train\'s stops (motion sensor)'
+                   : fresh && T.src === 'you' ? '👆 Position set by you' : '⏱ Estimated from the time';
+  }
   if (oE) oE.textContent = 'Get off at ' + RAIL.by[T.alight].name + ' (' + stnCode(T.alight, T.no) + ') · ' + (n - 1 - T.cur) + ' station' + (n - 1 - T.cur === 1 ? '' : 's') + ' · ≈ ' + Math.max(0, Math.round(left / T.speed)) + ' min · arrive ≈ ' + real(Math.max(0, left));
   document.querySelectorAll('#trList .tstn').forEach(el => {
     const k = +el.dataset.k; el.classList.toggle('cur', k === T.cur); el.classList.toggle('past', k < T.cur);
