@@ -396,6 +396,7 @@
       <button class="btn" id="cancelBtn">Cancel</button>
       <button class="btn primary" id="saveBtn">Save</button>
     </div>
+    <div id="setVer" class="meta" style="text-align:center;margin-top:10px;font-size:12px;color:var(--muted)"></div>
   </div>
 </div>
 
@@ -427,7 +428,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.3', APP_DATE = '1 Dec 2026';
+const APP_VERSION = '5.3.1', APP_DATE = '1 Dec 2026';
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -5485,6 +5486,15 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 $('planBtn').onclick = () => openDirections();
 $('ltTestBtn').onclick = () => { $('settings').hidden = true; setTimeout(ltTest, 300); };
+// versions at the bottom of ⚙ (the Worker's comes from /health)
+function paintSetVer() {
+  const el = $('setVer'); if (!el) return;
+  el.textContent = 'App v' + APP_VERSION + ' · Worker: checking…';
+  if (!API) { el.textContent = 'App v' + APP_VERSION + ' · Worker: not set'; return; }
+  fetch(API + '/health').then(r => r.json()).then(d => { el.textContent = 'App v' + APP_VERSION + ' · Worker v' + (d.version ?? '?'); })
+    .catch(() => { el.textContent = 'App v' + APP_VERSION + ' · Worker: not reachable'; });
+}
+$('settingsBtn').addEventListener('click', paintSetVer);
 $('settingsBtn').onclick = () => { $('apiInput').value = API; $('codeInput').value = store.get('accessCode') || ''; $('themeSel').value = themeChoice(); $('bldgChk').checked = BLDG.on; $('wxSel').value = WX.mode; $('wxTripSel').value = WX.trip; $('testResult').textContent = ''; for (const k of ['Oriole', 'Crow', 'Bells', 'Rain', 'Thunder', 'Nightjar', 'Koel']) $('snd' + k).checked = SND.on(k.toLowerCase());
   $('callVol').value = Math.round(callVol() * 80);
   $('fxChk').checked = fxOn();
@@ -5517,8 +5527,10 @@ $('testBtn').onclick = async () => {
     const d = await r.json().catch(() => ({}));
     if (r.status === 401) throw new Error('Live times not available');
     if (!r.ok) throw new Error(d.error || r.status);
+    const hv = await fetch(url + '/health').then(x => x.json()).catch(() => ({}));
     out.style.color = '#0a8a3a';
-    out.textContent = '✓ Working (v2) – ' + ((d.stops || {})['83139'] || []).length + ' services at test stop 83139';
+    out.textContent = '✓ Working · Worker v' + (hv.version ?? '?') + ' · ' + ((d.stops || {})['83139'] || []).length + ' services at test stop 83139';
+    if ($('setVer')) $('setVer').textContent = 'App v' + APP_VERSION + ' · Worker v' + (hv.version ?? '?');
   } catch (e) {
     out.style.color = '#c62828';
     out.textContent = '✗ ' + e.message;

@@ -9,6 +9,8 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
+📄 *This guide is for **App v5.3.1** and **Worker v2.8** (updated 1 Dec 2026). Your versions are shown at the bottom of ⚙ Settings.*
+
 ---
 
 ## Contents
@@ -84,11 +86,16 @@ Type in the search box at the top. Results appear as you type:
 
 | You type | You get |
 |---|---|
-| `168`, `903M` | The bus route on the map with live buses |
+| `168`, `903M` | The bus route on the map with live buses, and a list of all its stops |
 | `46009`, `Woodlands Int` | A bus stop with its next arrivals |
 | `NS9`, `te2`, `Dhoby Ghaut`, `woodlands mrt` | 🚇 MRT / LRT stations – by name or station code |
 | `Tampines St 82` | A road, with all its bus stops |
 | `520844`, `844 Tampines St 82`, `Albert Complex` | Addresses and buildings |
+
+**A bus's stops:** when you open a bus, the panel lists all its stops in order (number, name, code and road):
+- the stop **📍 near you** is highlighted, and the list opens there,
+- **⇄ Other direction** switches to the return route (for buses with two directions),
+- tap a stop to see its buses ([Bus stops](#5-bus-stops-and-stations)), or tap its **📍** to zoom the map to it.
 
 Your ⭐ favourites always show first. If there's only one match, pressing **Go** opens it straight away, whether it's a bus, stop, station or road.
 
@@ -100,7 +107,9 @@ Your ⭐ favourites always show first. If there's only one match, pressing **Go*
 
 ## 5. Bus stops and stations
 
-**Bus stop:** tap a stop on the map or in the search results. You'll see its buses with their live times. From there you can:
+**Bus stop:** tap a stop on the map, in the search results or in a bus's stop list. You'll see its buses with their live times. From there you can:
+- tap **📍 Go** to zoom the map to the stop,
+- tap **‹ 168 stops** to go back to the bus's stop list (when you came from one). The bus you came from is shown big at the top, with its next times,
 - switch the order with **🔢 By number** (2, 10, 168, 168A …) or **⏱ Soonest first**. The app remembers your choice,
 - tap **☆** next to a bus to **pin it to the top** at this stop (it turns **★** and gets a light yellow background). Pins are per stop, so you can pin different buses at your home stop and your school stop. Tap ★ again to unpin,
 - tap a bus number to see its route,
@@ -267,7 +276,7 @@ All of these are in ⚙ Settings.
 
 | Problem | Try this |
 |---|---|
-| A new feature isn't there / app looks old | Tap **"🔄 New version ready"** if you see it. Otherwise close the app (or tab) completely and open it again. To check your version: tap ⚙, then tap the **Settings title 5 times** |
+| A new feature isn't there / app looks old | Tap **"🔄 New version ready"** if you see it. Otherwise close the app (or tab) completely and open it again. Your versions are shown at the bottom of ⚙ Settings |
 | Home-screen icon still looks old | Android can take a day to update it. To see it straight away, uninstall and install again. On iPhone, remove it and **Add to Home Screen** again |
 | "Live times not available" | You need an access code. Request one from zaniestp on GitHub (https://github.com/zaniestp), then enter it in ⚙ → Access code. If you already have one, check it's typed exactly right |
 | "📴 No signal" | The map and live times need the internet. Your favourites and saved routes still work |
@@ -293,4 +302,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-To see the app version, tap ⚙, then tap the Settings title 5 times.
+This guide is for **App v5.3.1** and **Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
