@@ -1,0 +1,30 @@
+# SG Bus Map – rebuilds places.json (official building information) once a month.
+# Actions tab → "Build places data" → Run workflow, to run it now.
+# Needs: Settings → Actions → General → Workflow permissions → "Read and write permissions".
+# Optional: Settings → Secrets and variables → Actions → New secret DATAGOV_KEY (your data.gov.sg API key).
+name: Build places data
+on:
+  schedule:
+    - cron: '23 2 3 * *'      # 3rd of every month, 10:23 am Singapore time
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download and slim the data.gov.sg lists
+        run: node tools/build-places.mjs
+        env:
+          DATAGOV_KEY: ${{ secrets.DATAGOV_KEY }}
+      - name: Save places.json to the repo (if it changed)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add places.json
+          git diff --cached --quiet || (git commit -m "Update places data" && git push)
