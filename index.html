@@ -310,8 +310,8 @@
 <div id="wxChip" hidden></div>
 <div id="bldgLegend" hidden>
   <span data-cat="food" style="--c:#ff6b5b">Food</span><span data-cat="shop" style="--c:#ff9f1c">Shopping</span>
-  <span data-cat="commercial" style="--c:#9b5de5">Commercial</span><span data-cat="residential" style="--c:#7fb2e5">Residential</span>
-  <span data-cat="school" style="--c:#f472b6">School</span>
+  <span data-cat="residential" style="--c:#7fb2e5">Residential</span>
+  <span data-cat="school" style="--c:#f472b6">School</span><span data-cat="other" style="--c:#d9d9d9">Other / no info</span>
   <button class="lx" id="legendX" aria-label="Hide legend">✕</button>
 </div>
 
@@ -419,7 +419,7 @@
     <div>made by <b>zaniestp</b></div>
     <div style="margin-top:6px"><a href="https://github.com/zaniestp/sg-bus-map" target="_blank" rel="noopener">github.com/zaniestp/sg-bus-map</a></div>
     <div class="ver" id="creditVer"></div>
-    <small>Bus arrivals: LTA DataMall · Addresses: OneMap / SLA · Weather &amp; lightning: NEA (data.gov.sg) · Map: OpenFreeMap / © OpenStreetMap contributors · Bus routes: sgbusdata · MRT/LRT stations &amp; exits: sgraildata (MIT) / LTA · Bird recordings (nightjar, oriole, crow, koel): zaniestp</small>
+    <small>Bus arrivals: LTA DataMall · Addresses: OneMap / SLA · Weather &amp; lightning: NEA (data.gov.sg) · Map: OpenFreeMap / © OpenStreetMap contributors · Bus routes: sgbusdata · MRT/LRT stations &amp; exits: sgraildata (MIT) / LTA · Building use: HDB Property Information (HDB), General information of schools (MOE), URA No of Dwelling Units (URA) – data.gov.sg · Bird recordings (nightjar, oriole, crow, koel): zaniestp</small>
     <div class="row" style="justify-content:center"><button class="btn primary" id="creditOk">✕ Close</button></div>
   </div>
 </div>
@@ -429,7 +429,8 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.6', APP_DATE = '2 Dec 2026';
+const APP_VERSION = '5.7', APP_DATE = '4 Dec 2026';
+loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -981,21 +982,65 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
     const why = [Math.round(h) + ' m tall', 'area: ' + (f.lu || (f.nearRes ? 'residential nearby' : 'none')),
                  'inside: ' + f.food + ' food, ' + f.shop + ' shops' + (f.school ? ', school' : ''),
                  'school marker ' + (isFinite(f.schoolDist) ? Math.round(f.schoolDist) + ' m away' : 'none nearby') + (inGrounds ? ' (school grounds)' : '')].join(' · ');
-    const out = (parts, rule) => { parts.why = why + ' → ' + rule; return parts; };
-    if (isSchoolLu(f.lu) || f.school || t.school || t.schoolLu) return out([{ b, h, cat: 'school' }], 'School');
-    if (t.mall || t.retail || t.shop >= 3) return out([{ b, h, cat: 'shop' }], 'Shopping centre');
-    if (inGrounds && !f.food && !f.shop) return out([{ b, h, cat: 'school' }], 'School (in school grounds)');
-    // campus blocks around a field: low-rise, no shops/food, school marker close by, not in a housing/commercial area
-    if (f.schoolDist <= 150 && h < 25 && !f.food && !f.shop && !['residential', 'commercial', 'retail'].includes(f.lu))
-      return out([{ b, h, cat: 'school' }], 'School (school marker nearby)');
-    if (lu === 'residential') return out(f.food ? band('food', 'residential') : f.shop ? band('shop', 'residential') : [{ b, h, cat: 'residential' }], 'Residential' + (f.food || f.shop ? ' with shops below' : ''));
-    if (lu === 'commercial') return out(f.food ? band('food', 'commercial') : f.shop ? band('shop', 'commercial') : [{ b, h, cat: 'commercial' }], 'Commercial');
-    if (f.food && f.food >= f.shop) return out([{ b, h, cat: 'food' }], 'Food');
-    if (f.shop) return out([{ b, h, cat: 'shop' }], 'Shops');
-    // tall-block rule: 7+ storeys with no shops/food outside commercial/industrial areas → almost always HDB/condo
-    if (h >= 20 && lu !== 'industrial') return out([{ b, h, cat: 'residential' }], 'Residential (tall-block rule)');
-    return out([{ b, h, cat: 'other' }], 'Unknown use');
+    const out = (parts, rule) => { parts.why = why + ' → ' + rule; parts.src = rule; return parts; };
+    // only what the map shows IN this building (or a mapped mall/retail area) – nothing guessed from what's nearby.
+    // Official lists (HDB, MOE, URA via places.json) are applied afterwards and take priority.
+    if (t.mall || t.retail || t.shop >= 3) return out([{ b, h, cat: 'shop' }], 'Map: shopping centre');
+    if (f.food && f.food >= f.shop) return out([{ b, h, cat: 'food' }], 'Map: food outlets inside');
+    if (f.shop) return out([{ b, h, cat: 'shop' }], 'Map: shops inside');
+    return out([{ b, h, cat: 'other' }], 'No official information');
   });
+}
+// ---------- official building information (places.json, rebuilt monthly by the GitHub job) ----------
+// HDB Property Information (HDB) · General information of schools (MOE) · URA No of Dwelling Units (URA)
+const PLACES = { ready: false, hdb: new Map(), schools: new Map(), priv: new Set(), v: '' };
+// same street-name rule as tools/build-places.mjs ("MARSILING DR" = "MARSILING DRIVE")
+const STREET_ABBR = { AVE: 'AVENUE', AV: 'AVENUE', DR: 'DRIVE', ST: 'STREET', RD: 'ROAD', CRES: 'CRESCENT', CTRL: 'CENTRAL', NTH: 'NORTH', STH: 'SOUTH',
+  UPP: 'UPPER', LOR: 'LORONG', BT: 'BUKIT', JLN: 'JALAN', TG: 'TANJONG', KG: 'KAMPONG', CL: 'CLOSE', PL: 'PLACE', PK: 'PARK', TER: 'TERRACE',
+  GDNS: 'GARDENS', GDN: 'GARDEN', HTS: 'HEIGHTS', CTR: 'CENTRE', VW: 'VIEW', MKT: 'MARKET', CWEALTH: 'COMMONWEALTH', GR: 'GROVE', LK: 'LINK',
+  SQ: 'SQUARE', BLVD: 'BOULEVARD', MT: 'MOUNT', HWY: 'HIGHWAY', EXPY: 'EXPRESSWAY', WK: 'WALK' };
+function canonStreet(x) {
+  return String(x || '').toUpperCase().replace(/\bST\.\s*/g, 'SAINT ').replace(/['’.]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim()
+    .split(' ').map(w => STREET_ABBR[w] || w).join(' ');
+}
+async function loadPlaces() {
+  try {
+    const r = await fetch('places.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const d = await r.json();
+    for (const [st, list] of Object.entries(d.hdb || {})) for (const e of list.split(',')) { const i = e.lastIndexOf(':'); PLACES.hdb.set(e.slice(0, i) + '|' + st, e.slice(i + 1)); }
+    for (const [p, n] of Object.entries(d.schools || {})) PLACES.schools.set(p, n);
+    let prev = 0; for (const g of String(d.priv || '').split(',')) if (g) { prev += parseInt(g, 36); PLACES.priv.add(String(prev).padStart(6, '0')); }
+    PLACES.v = d.v || ''; PLACES.ready = PLACES.hdb.size > 0;
+    if (PLACES.ready && BLDG.on && BLDG.ready) scheduleBldg();
+  } catch {}
+}
+const SCHOOL_NAME = /\b(SCHOOL|KINDERGARTEN|JUNIOR COLLEGE|POLYTECHNIC|UNIVERSITY|INSTITUTE OF TECHNICAL EDUCATION|ITE COLLEGE|MILLENNIA INSTITUTE)\b/;
+const FOOD_NAME = /\b(FOOD CENTRE|HAWKER CENTRE|FOOD COURT|MARKET AND FOOD CENTRE|COFFEESHOP)\b/;
+// what the official lists say about a building's addresses → { cat, src, homes } or null
+function officialUse(om) {
+  if (!om || !om.length) return null;
+  const real = v => v && v !== 'NIL';
+  for (const a of om) if (real(a.p) && PLACES.schools.has(a.p)) return { cat: 'school', src: 'MOE school: ' + titleCase(PLACES.schools.get(a.p)) };
+  for (const a of om) if (real(a.n) && SCHOOL_NAME.test(a.n.toUpperCase())) return { cat: 'school', src: 'OneMap name: ' + titleCase(a.n) };
+  if (PLACES.ready) {
+    let best = null;
+    for (const a of om) {
+      if (!real(a.b) || !real(a.r)) continue;
+      const f = PLACES.hdb.get(String(a.b).toUpperCase() + '|' + canonStreet(a.r)); if (f == null) continue;
+      const r = f.includes('R') ? { cat: 'residential', homes: true, src: 'HDB: flats' + (f.includes('H') ? ' + market/hawker' : f.includes('C') ? ' + shops' : '') }
+              : f.includes('H') ? { cat: 'food', src: 'HDB: market / hawker centre' }
+              : f.includes('C') ? { cat: 'shop', src: 'HDB: shops' }
+              : f.includes('P') ? { cat: 'other', src: 'HDB: car park' }
+              : f.includes('V') ? { cat: 'other', src: 'HDB: precinct pavilion' }
+              : { cat: 'other', src: 'HDB: other (RC, childcare, office…)' };
+      if (!best || r.homes) best = r;
+    }
+    if (best) return best;
+    if (om.some(a => a.h)) return { cat: 'other', src: 'HDB structure, not a block of flats (bin centre, substation…)' };
+    for (const a of om) if (real(a.p) && PLACES.priv.has(a.p)) return { cat: 'residential', homes: true, src: 'URA: private homes' };
+  } else if (om.some(a => a.h)) return { cat: 'residential', homes: true, src: 'OneMap: HDB block' };   // official lists not loaded yet
+  for (const a of om) if (real(a.n) && FOOD_NAME.test(a.n.toUpperCase())) return { cat: 'food', src: 'OneMap name: ' + titleCase(a.n) };
+  return null;
 }
 // OneMap says this building is an HDB block: it's homes, with any shops/food court kept as a ground-floor band
 function hdbParts(ps) {
@@ -1004,6 +1049,7 @@ function hdbParts(ps) {
   const low = ps.length > 1 ? ps[0].cat : (top.cat === 'food' || top.cat === 'shop') ? top.cat : null;
   const out = low && h > 8 ? [{ b, h: Math.min(b + 4, h), cat: low }, { b: Math.min(b + 4, h), h, cat: 'residential' }] : [{ b, h, cat: 'residential' }];
   out.why = (ps.why || '') + ' · OneMap: HDB block → Residential' + (out.length > 1 ? ' with shops below' : '');
+  out.src = 'OneMap: HDB block';
   return out;
 }
 // centre of a ring (area-weighted; falls back to the vertex average)
@@ -1360,6 +1406,8 @@ function inspectBuilding(point) {
     r.name ? h('b', null, r.name) : null,
     h(r.name ? 'small' : 'b', null, [r.blk, r.road].filter(Boolean).join(' ') || '–'),
     r.pc ? h('small', null, r.pc) : null)));
+  const cat = parts[idx][parts[idx].length - 1].cat, nm = { food: 'Food', shop: 'Shopping', commercial: 'Commercial', residential: 'Residential', school: 'School', other: 'Other' }[cat];
+  box.append(h('div', { class: 'meta', style: 'margin-top:6px' }, '🎨 ' + nm + ' · ' + (parts[idx].src || 'No official information')));
   closeStopCard(); box.hidden = false;
   return true;
 }
@@ -1706,16 +1754,17 @@ function computeBldg() {
     shared.why = parts[lead].why;
     for (const j of ms) { parts[j] = shared; list[j].lead = j === lead; if (om.length) BLDG.info.om[j] = om; if (ad.size) BLDG.info.addr[j] = ad; }
   }
-  // OneMap says HDB → residential (keeping a shop/food band at the bottom)
-  const body0 = ps => ps[ps.length - 1].cat;
+  // official lists (HDB / MOE / URA / OneMap names) decide; homes keep a mapped shop/food band at the bottom
   const done = new Set();
   list.forEach((_, i) => {
-    const om = BLDG.info.om[i]; if (done.has(parts[i])) return;
-    if (om && om.some(a => a.h) && parts[i].length && body0(parts[i]) !== 'school') {
-      const before = parts[i], after = hdbParts(before);
-      list.forEach((_, j) => { if (parts[j] === before) parts[j] = after; });
-      done.add(after);
-    }
+    const om = BLDG.info.om[i]; if (!om || !parts[i].length || done.has(parts[i])) return;
+    const use = officialUse(om); if (!use) return;
+    const before = parts[i], b = before[0].b, h = before[before.length - 1].h;
+    let after;
+    if (use.homes) { after = hdbParts(before); after.src = use.src; }
+    else { after = [{ b, h, cat: use.cat }]; after.why = (before.why || '') + ' · ' + use.src; after.src = use.src; }
+    list.forEach((_, j) => { if (parts[j] === before) parts[j] = after; });
+    done.add(after);
   });
 
   // ---- colours
