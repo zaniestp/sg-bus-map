@@ -8,7 +8,7 @@
 //                     same: saved copy first, refreshed in the background, so the app can open without signal
 // Never kept: live bus times, weather, OneMap, map tiles and anything else from other websites.
 
-const VERSION = '5.7';
+const VERSION = '5.7.1';
 const CACHE = 'sgbus3d-' + VERSION;
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 

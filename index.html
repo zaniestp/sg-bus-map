@@ -429,7 +429,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.7', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.7.1', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1358,7 +1358,7 @@ function applyBldgPaint() {           // feature-state colours on the style's ow
     const base = themedBase(l.id);
     try {
       map.setPaintProperty(l.id, 'fill-extrusion-color', BLDG.on && BLDG.useState
-        ? ['match', ['coalesce', ['feature-state', 'cat'], 'none'], 'food', col('food'), 'shop', col('shop'), 'commercial', col('commercial'), 'residential', col('residential'), base]
+        ? ['match', ['coalesce', ['feature-state', 'cat'], 'none'], 'food', col('food'), 'shop', col('shop'), 'commercial', col('commercial'), 'residential', col('residential'), 'school', col('school'), base]
         : base);
     } catch {}
   }
@@ -1713,26 +1713,32 @@ function computeBldg() {
     for (let gx = Math.floor(bx[0] / cell2); gx <= Math.floor(bx[2] / cell2); gx++)
       for (let gy = Math.floor(bx[1] / cell2); gy <= Math.floor(bx[3] / cell2); gy++) { const k = gx + ',' + gy; (bgrid.get(k) || bgrid.set(k, []).get(k)).push(i); }
   });
-  const findBldg = q => {
+  const findInside = q => {                         // the building the point is in (smallest wins)
     let i = null, best = Infinity;
     for (const j of bgrid.get(Math.floor(q[0] / cell2) + ',' + Math.floor(q[1] / cell2)) || [])
-      if (inRing(q, list[j].xy) && list[j].area < best) { best = list[j].area; i = j; }   // inside: smallest wins
-    if (i == null) {          // L-shaped / curved / U-shaped blocks: the point can sit just outside the outline
-      let bd = 30;
-      for (let gx = Math.floor((q[0] - 30) / cell2); gx <= Math.floor((q[0] + 30) / cell2); gx++)
-        for (let gy = Math.floor((q[1] - 30) / cell2); gy <= Math.floor((q[1] + 30) / cell2); gy++)
-          for (const j of bgrid.get(gx + ',' + gy) || []) { const d = ringDist(q, list[j].xy); if (d < bd) { bd = d; i = j; } }
-    }
+      if (inRing(q, list[j].xy) && list[j].area < best) { best = list[j].area; i = j; }
     return i;
   };
+  const findNear = (q, skip) => {                   // L-shaped / curved / U-shaped blocks: the point can sit just outside the outline
+    let i = null, bd = 30;
+    for (let gx = Math.floor((q[0] - 30) / cell2); gx <= Math.floor((q[0] + 30) / cell2); gx++)
+      for (let gy = Math.floor((q[1] - 30) / cell2); gy <= Math.floor((q[1] + 30) / cell2); gy++)
+        for (const j of bgrid.get(gx + ',' + gy) || []) { if (skip && skip.has(j)) continue; const d = ringDist(q, list[j].xy); if (d < bd) { bd = d; i = j; } }
+    return i;
+  };
+  const findBldg = q => { const i = findInside(q); return i != null ? i : findNear(q); };
   omWanted();
-  const omSeen = new Set(), omPts = [];
+  const omSeen = new Set(), omPts = [], outside = [], ownInside = new Set();
   for (const a of omPoints(W, E, S, N)) {
     const id = a.b + '|' + a.p; if (omSeen.has(id)) continue; omSeen.add(id);
     omPts.push(a);
-    const i = findBldg(toXY([a.lng, a.lat]));
-    if (i != null) (BLDG.info.om[i] ||= []).push(a);
+    const q = toXY([a.lng, a.lat]), i = findInside(q);
+    if (i != null) { (BLDG.info.om[i] ||= []).push(a); ownInside.add(i); }
+    else outside.push([a, q]);
   }
+  // a point outside every building goes to the nearest one – but never to a building that has its own address inside it
+  // (e.g. Tampines West CC's point next to St Hilda's Primary)
+  for (const [a, q] of outside) { const i = findNear(q, ownInside); if (i != null) (BLDG.info.om[i] ||= []).push(a); }
   const hnSeen = new Set(), hnFor = {};
   for (const f of tileFeatures('housenumber')) {
     const hn = f.properties.housenumber; if (!hn || !f.geometry || f.geometry.type !== 'Point') continue;
