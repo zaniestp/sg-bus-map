@@ -443,7 +443,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.11', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.12', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -3285,7 +3285,7 @@ function frame(ts) {
 
 // ======================= BROWSE =======================
 function enterMode(m, chip) {
-  if (state.mode === 'onboard' && m !== 'onboard') stopTrip();
+  if (state.mode === 'onboard' && m !== 'onboard' && !(m === 'plan' && state.keepTrip)) stopTrip();   // v5.12: planning on from your bus keeps it
   if (state.mode === 'train' && m !== 'train') stopTrain();
   const was = state.mode;
   state.mode = m;
@@ -4049,6 +4049,7 @@ function renderTripPanel() {
     jTripLine(),
     h('div', { class: 'row' },
       h('button', { class: 'pill primary', onclick: () => openAlightPicker(false) }, T.alightIdx != null ? 'Change stop' : 'Choose alighting stop'),
+      state.journey ? null : h('button', { class: 'pill', onclick: onwardStart }, '🧭 Where to next?'),
       simBtn,
       h('button', { class: 'pill', onclick: () => confirmRestart() }, 'End trip')),
     tripUI.src);
@@ -4227,7 +4228,7 @@ function renderWaitPanel() {
     jTripLine(),
     h('div', { class: 'row' },
       W.fromArrived ? h('button', { class: 'pill', onclick: backToList }, '‹ Back to list') : null,
-      W.journey ? h('button', { class: 'pill', onclick: () => { state.wait = null; jStep(); } }, '‹ Back to journey') : null,
+      W.journey ? h('button', { class: 'pill', onclick: () => { state.wait = null; jStep(); } }, '‹ Back to journey') : h('button', { class: 'pill', onclick: onwardStart }, '🧭 Where to next?'),
       h('label', { class: 'check', style: 'margin:0' }, (() => { const c = h('input', { type: 'checkbox' }); c.checked = state.simPref; c.onchange = () => state.simPref = c.checked; return c; })(), 'Simulate ride')),
     waitUI.upd, legend());
   setPanelSummary(() => { const n = W.next, m = n ? minsUntil(parseEta(n.eta)) : null; return '⏱ Bus ' + W.no + (m == null ? ' · waiting for live time' : m <= 0 ? ' arriving now' : ' in ' + m + ' min') + ' · ' + stopName(W.code) + (stopName(W.code).length <= 16 ? ' ' + W.code : ''); });
@@ -4805,8 +4806,10 @@ function jpEval(J) {
     else if (leg.walkFrom && leg.walkFrom !== leg.board) walk = pWalk(leg.walkFrom, leg.board);
     else if (prevAlight && prevAlight !== leg.board) walk = pWalk(prevAlight, leg.board);
     const fresh = first || vias.length > 0;        // after a stop on the way you wait like at the start
-    const live = first ? jpFirstCatch(leg, walk) : null;
-    const wait = isStn(leg.board) ? railWaitAt(leg.board, !fresh, peakHoursNow())
+    const onIt = first && J.onBus === 'on';          // planning on from the bus you're on
+    if (first && J.onBus) walk = 0;
+    const live = first && !onIt ? jpFirstCatch(leg, walk) : null;
+    const wait = onIt ? 0 : isStn(leg.board) ? railWaitAt(leg.board, !fresh, peakHoursNow())
                : fresh ? (live ? live.wait : JP.WAIT_FIRST) : (/\b(Int|Ter)\b/.test(stopName(leg.board)) ? JP.WAIT_INT : JP.WAIT_CHANGE);
     const rides = onOpts(leg).map(o => { const R = jpRouteOf(o.no, o.dir), p = R && jpLegPos(R, leg.board, o.alight); return p ? { o, ride: R.cum[p.ai] - R.cum[p.bi], stops: p.ai - p.bi } : { o, bad: true }; });
     const good = rides.filter(r => !r.bad).sort((a, b) => a.ride - b.ride);
@@ -5101,7 +5104,7 @@ function renderPlanForm() {
   input.addEventListener('input', fill);
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { const r = list.querySelector('.res:not(:first-child)') || list.querySelector('.res'); if (r && input.value.trim()) r.click(); } });
   setPanelKeyed('plan-' + which,
-    panelHead('🧭 Directions', resetAll),
+    panelHead('🧭 Directions', planClose),
     planTabs(),
     routes.length ? h('div', { class: 'jsaved' }, routes.slice(0, 6).map(r => h('button', { class: 'pill', onclick: () => openSavedRoute(r) }, (r.icon || '⭐') + ' ' + r.name))) : null,
     p ? h('div', { class: 'jchosen' },
@@ -5121,6 +5124,65 @@ function renderPlanForm() {
   const pts = [['from', '#0f172a', 'A'], ...PLAN.vias.map(k => [k, VIA_COLOR, 'V' + viaNo(k)]), ['to', '#dc2626', 'B']].filter(([w]) => PLAN[w] && PLAN[w].ll)
     .map(([w, c, t]) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: PLAN[w + 'Stop'] ? stopLL(PLAN[w + 'Stop']) : PLAN[w].ll }, properties: { c, t, n: placeName(PLAN[w]) } }));
   map.getSource('jr-pts').setData({ type: 'FeatureCollection', features: pts });
+}
+function planClose() { if (PLAN.onward && PLAN.from && PLAN.from.onward) onwardResume(); else resetAll(); }
+// ---------- v5.12: on a bus (or waiting for one) → plan where to next, starting from this bus ----------
+function onwardStart() {
+  let O;
+  if (state.mode === 'onboard' && state.trip) { const T = state.trip, nx = nextStopIdx(T.R, T.disp); if (nx < 0 || nx >= T.R.codes.length - 1) return toast('This bus is at the end of its route'); O = { kind: 'trip', no: T.no, dir: T.R.dir, fromIdx: nx }; }
+  else if (state.mode === 'waiting' && state.wait) { const W = state.wait; O = { kind: 'wait', no: W.no, dir: W.R.dir, fromIdx: W.idx }; }
+  else return;
+  const R = getRoute(O.no, O.dir), code = R.codes[O.fromIdx];
+  PLAN.onward = O; PLAN.to = null; PLAN.toStop = null; PLAN.results = null; state.keepTrip = O.kind === 'trip';
+  openDirections({ from: { label: '🚌 On ' + O.no + ' · from ' + stopName(code), ll: stopLL(code), code, onward: true } });
+  PLAN.tab = 'end'; renderPlanForm();
+  toast('🧭 Where are you going? The app plans on from your ' + O.no, 2600);
+}
+function onwardResume() {                       // ✕: back to tracking your bus, nothing changed
+  const O = PLAN.onward; PLAN.onward = null; PLAN.results = null; state.keepTrip = false;
+  if (PLAN.stopPick) stopPickEnd(); jrClear();
+  if (O && O.kind === 'trip' && state.trip) { const T = state.trip; enterMode('onboard', '🚌 ' + T.no + ' → ' + T.R.dest); renderRoute(T.R); tripPadding(); setPoll(pollOnboard); renderTripPanel(); }
+  else if (O && O.kind === 'wait' && state.wait) { const W = state.wait; enterMode('waiting', '⏱ ' + W.no + ' at ' + stopName(W.code)); renderRoute(W.R); renderWaitPanel(); setPoll(pollWaiting); }
+  else resetAll();
+}
+// the first part of an onward trip: ride this bus to one of the stops ahead, then the best route on from there
+async function onwardCands(B, rail) {
+  const O = PLAN.onward, R = getRoute(O.no, O.dir), NET = jpNet(), board = R.codes[O.fromIdx];
+  const ban = new Set([...avoidAlways(), ...PLAN.tripBan]), out = [];
+  const end = B.code && (rail || !isStn(B.code)) ? { stop: jpIdx(B.code) } : { xy: toXY(B.place.ll) };
+  for (let k = O.fromIdx + 1; k < R.codes.length; k++) {
+    const code = R.codes[k], leg0 = { board, walkFrom: null, opts: [{ no: O.no, dir: O.dir, alight: code }], onBus: true };
+    if (k % 8 === 0) await new Promise(r => setTimeout(r, 0));          // keep the screen responsive
+    if (B.code === code || distM(stopLL(code), B.place.ll) <= 700) out.push([leg0]);                     // stay on and walk
+    let r = { list: [] };
+    try { r = jpPlan(NET, { stop: jpIdx(code) }, end, { n: 1, pref: PLAN.pref, ban, peak: PLAN.peak, rail, disrupt: planDisrupt() }); } catch {}
+    const j = r.list[0]; if (!j) continue;
+    const rest = jpFromEngine(j, stopPlace(code), B.place).legs;
+    if (!rest.length || onOpts(rest[0]).some(o => o.no === O.no)) continue;   // that's just staying on this bus
+    out.push([leg0, ...rest]);
+  }
+  // best few, judged as whole trips from here
+  const sig = L => L.map(l => l.board + ':' + onOpts(l).map(o => o.no + '>' + o.alight).sort().join('/')).join('|');
+  const scored = [], seen = new Set();
+  for (const L of out) { const sg = sig(L); if (seen.has(sg)) continue; seen.add(sg); const ev = jpEval({ from: PLAN.from, to: B.place, legs: L, onBus: true }); if (ev.ok) scored.push({ L, sc: ev.T + 5 * ev.changes }); }
+  scored.sort((a, b) => a.sc - b.sc);
+  return scored.slice(0, 4).map(x => x.L);
+}
+// ▶ Continue on this route: you're on (or waiting for) step 1 already
+function onwardGo(J) {
+  const O = PLAN.onward; PLAN.onward = null; state.keepTrip = false;
+  state.journey = { J: JSON.parse(JSON.stringify({ ...J, walkSwap: undefined })), i: 0, first: 0 };
+  const JR = state.journey, o = onOpts(J.legs[0])[0];
+  jrClear();
+  if (O && O.kind === 'trip' && state.trip) {
+    const T = state.trip; T.journey = true;
+    enterMode('onboard', '🚌 ' + T.no + ' → ' + T.R.dest); renderRoute(T.R); tripPadding(); setPoll(pollOnboard);
+    const ai = T.R.codes.findIndex((c, k) => c === o.alight && T.R.stopCh[k] > T.disp + 20);
+    if (ai < 0) { toast('⚠ Your bus has already passed ' + stopName(o.alight) + ' – re-plan', 3500); renderTripPanel(); return; }
+    setAlight(ai); drawJourney(JR.J);
+    toast('🧭 Get off at ' + stopName(o.alight) + ' – then ' + (J.legs[1] ? legText(J.legs[1]) : 'walk to ' + placeName(J.to)), 3500);
+  } else if (O && O.kind === 'wait' && state.wait) { state.wait = null; jWait(o); }
+  else jStep();
 }
 function planAdvance(which) {                  // on to the next empty box (start → stops on the way → end), else the routes
   const order = planOrder(), i = order.indexOf(which);
@@ -5235,13 +5297,13 @@ function stopPickEnd(cancel) {
 function pickOnMap(lngLat) { PLAN.pick = null; }
 // run the search and show up to 5 suggestions
 async function planSearch() {
-  if (PLAN.vias.length) return planSearchVia();
+  if (PLAN.vias.length || (PLAN.onward && PLAN.from && PLAN.from.onward)) return planSearchVia();
   const F = PLAN.from, T = PLAN.to;
   if (!F || !F.ll) { PLAN.tab = 'start'; renderPlanForm(); return toast('Choose where you are starting from'); }
   if (!T || !T.ll) { PLAN.tab = 'end'; renderPlanForm(); return toast('Choose where you are going'); }
   PLAN.tab = 'routes';
   const d = distM(F.ll, T.ll);
-  setPanelKeyed('plan-results', panelHead('🧭 Directions', resetAll), planTabs(), h('div', { class: 'big', style: 'font-size:18px' }, 'Finding routes…'));
+  setPanelKeyed('plan-results', panelHead('🧭 Directions', planClose), planTabs(), h('div', { class: 'big', style: 'font-size:18px' }, 'Finding routes…'));
   await new Promise(r => setTimeout(r, 30));
   const stnEnd = [PLAN.fromStop || F.code, PLAN.toStop || T.code].some(isStn);
   if (stnEnd && !PLAN.rail) { PLAN.rail = true; store.set('jpRail', '1'); toast('🚇 MRT turned on – your start or end is a station'); }
@@ -5291,7 +5353,7 @@ async function planSearchVia() {
   const order = planOrder(), missing = order.find(k => !PLAN[k] || !PLAN[k].ll);
   if (missing) { PLAN.tab = whichTab(missing); renderPlanForm(); return toast(missing === 'from' ? 'Choose where you are starting from' : missing === 'to' ? 'Choose where you are going' : 'Choose stop on the way ' + viaNo(missing)); }
   PLAN.tab = 'routes';
-  setPanelKeyed('plan-results', panelHead('🧭 Directions', resetAll), planTabs(), h('div', { class: 'big', style: 'font-size:18px' }, 'Finding routes with ' + PLAN.vias.length + (PLAN.vias.length > 1 ? ' stops' : ' stop') + ' on the way…'));
+  setPanelKeyed('plan-results', panelHead('🧭 Directions', planClose), planTabs(), h('div', { class: 'big', style: 'font-size:18px' }, PLAN.from.onward ? 'Finding routes on from your bus…' : 'Finding routes with ' + PLAN.vias.length + (PLAN.vias.length > 1 ? ' stops' : ' stop') + ' on the way…'));
   await new Promise(r => setTimeout(r, 30));
   const pts = order.map(k => ({ k, place: PLAN[k], code: PLAN[k + 'Stop'] || PLAN[k].code || null }));
   const railOK = trainsRunning();
@@ -5304,10 +5366,13 @@ async function planSearchVia() {
     const rail = mode === 'bus' ? false : mode === 'rail' ? railOK : (planRail() || (stnEnd && railOK));
     const end = (x, ll) => x.code && (rail || !isStn(x.code)) ? { stop: jpIdx(x.code) } : { xy: toXY(ll) };   // bus only: a station is just a place to walk from
     const all = (A.place.ll && B.place.ll) ? distM(A.place.ll, B.place.ll) : 0;
-    let r = { list: [] };
-    try { r = jpPlan(NET, end(A, A.place.ll), end(B, B.place.ll), { n: 3, pref: PLAN.pref, ban, peak: PLAN.peak, rail, disrupt: planDisrupt() }); } catch (e) { console.error(e); }
-    const cands = r.list.map(j => jpFromEngine(j, A.place, B.place).legs);
-    if (all <= 800 || (!cands.length && all <= 1500)) cands.push([]);          // close enough to walk
+    let r = { list: [] }, cands;
+    if (k === 0 && A.place.onward && PLAN.onward) cands = await onwardCands(B, rail);   // on a bus now: this bus first
+    else {
+      try { r = jpPlan(NET, end(A, A.place.ll), end(B, B.place.ll), { n: 3, pref: PLAN.pref, ban, peak: PLAN.peak, rail, disrupt: planDisrupt() }); } catch (e) { console.error(e); }
+      cands = r.list.map(j => jpFromEngine(j, A.place, B.place).legs);
+      if (all <= 800 || (!cands.length && all <= 1500)) cands.push([]);          // close enough to walk
+    }
     if (!cands.length) { PLAN.results = []; PLAN.viaFail = placeName(A.place) + ' → ' + placeName(B.place); PLAN.ms = Math.round(performance.now() - t0); return renderPlanResults(); }
     parts.push(cands);
   }
@@ -5325,6 +5390,7 @@ async function planSearchVia() {
     });
     if (!legs.length) continue;
     const J = { from: PLAN.from, to: PLAN.to, legs };
+    if (PLAN.from.onward) J.onBus = PLAN.onward.kind === 'trip' ? 'on' : 'wait';
     if (pending.length) J.endVias = pending;
     const ev = jpEval(J); if (!ev.ok) continue;
     const s = sig(J); if (seen.has(s)) continue; seen.add(s);
@@ -5420,7 +5486,7 @@ function chainEl(J, ev) {
     else if (i > 0 && ev.legs[i] && ev.legs[i].walk > 40) parts.push(h('span', { class: 'jwalk' }, '🚶' + walkMins(ev.legs[i].walk)), h('span', { class: 'jarrow' }, '›'));
     const o0 = onOpts(leg)[0] || leg.opts[0];
     const txt = legTrain(leg) ? modeIcon(o0.no) + ' ' + legNames(leg)
-              : '🚌 ' + onOpts(leg).map(o => o.no).join(i === J.legs.length - 1 && new Set(onOpts(leg).map(o => o.alight)).size > 1 ? ' | ' : ' / ');
+              : '🚌 ' + onOpts(leg).map(o => o.no).join(i === J.legs.length - 1 && new Set(onOpts(leg).map(o => o.alight)).size > 1 ? ' | ' : ' / ') + (i === 0 && J.onBus === 'on' ? ' (on it)' : '');
     parts.push(h('span', { class: 'jseg', style: 'background:' + legColour(leg, i) }, txt));
   });
   if (J.endVias) for (const v of J.endVias) parts.push(h('span', { class: 'jarrow' }, '›'), viaChip(v));
@@ -5441,13 +5507,14 @@ function renderPlanResults(live) {
   if (live) order.sort((a, b) => evs[a].T + 5 * evs[a].changes - (evs[b].T + 5 * evs[b].changes));   // re-rank once live first-bus times are known
   const cards = order.map(i => {
     const J = L[i], ev = evs[i], f = ev.legs[0];
-    const liveTxt = legTrain(J.legs[0]) ? modeIcon(onOpts(J.legs[0])[0].no) + ' First: ' + legNames(J.legs[0]) + ' from ' + stopName(J.legs[0].board) + ' · trains every few min'
+    const liveTxt = J.onBus === 'on' ? '🚌 You\'re on the ' + onOpts(J.legs[0])[0].no + ' – ride ≈ ' + Math.round(f.ride) + ' min to ' + stopName(onOpts(J.legs[0])[0].alight)
+                  : legTrain(J.legs[0]) ? modeIcon(onOpts(J.legs[0])[0].no) + ' First: ' + legNames(J.legs[0]) + ' from ' + stopName(J.legs[0].board) + ' · trains every few min'
                   : f.live ? '🟢 Next ' + f.live.no + ' you can catch: ' + (f.live.wait < 1 ? 'now' : Math.round(f.live.wait) + ' min')
                   : PLAN.live[J.legs[0].board] ? '⚪ No live time for ' + onOpts(J.legs[0]).map(o => o.no).join('/') + ' – may not be running' : '';
     return h('div', { class: 'jcard', onclick: () => openPlanDetail(J) },
       h('div', { class: 'jtop' }, h('b', null, '≈ ' + Math.round(ev.T) + ' min'), h('span', { class: 'meta' }, 'arrive ≈ ' + clock(ev.T))),
       chainEl(J, ev),
-      h('div', { class: 'meta' }, modeCount(J) + ' · walk ' + walkMins(ev.walkM) + ' min · from ' + stopName(J.legs[0].board)),
+      h('div', { class: 'meta' }, modeCount(J) + ' · walk ' + walkMins(ev.walkM) + ' min · ' + (J.onBus ? 'get off ' + stopName(onOpts(J.legs[0])[0].alight) : 'from ' + stopName(J.legs[0].board))),
       viaSummary(J, ev),
       J.walkSwap ? h('div', { class: 'meta', style: 'color:#0f766e;white-space:normal' }, walkSwapTxt(J)) : null,
       liveTxt ? h('div', { class: 'meta' }, liveTxt) : null,
@@ -5456,7 +5523,7 @@ function renderPlanResults(live) {
   const opt = (on, t, fn) => h('button', { class: 'pill sm' + (on ? ' primary' : ''), onclick: fn }, t);
   const setPref = k => { PLAN.pref = k; store.set('jpPref', k); planSearch(); };
   setPanelKeyed('plan-results',
-    panelHead('🧭 Directions', resetAll, null, async () => { await jpLoadLive(L.map(J => J.legs[0].board)); renderPlanResults(true); }),
+    panelHead('🧭 Directions', planClose, null, async () => { await jpLoadLive(L.map(J => J.legs[0].board)); renderPlanResults(true); }),
     planTabs(),
     h('div', { class: 'jopts' }, opt(PLAN.pref === 'fast', '⚡ Fastest', () => setPref('fast')), opt(PLAN.pref === 'changes', '🔁 Fewest', () => setPref('changes')),
       opt(PLAN.pref === 'walk', '🚶 Least walk', () => setPref('walk')),
@@ -5527,8 +5594,8 @@ function openPlanDetail(J, keepEdit) {
     steps.push(zoomStep(i, { class: 'jstep' + (editing ? ' editing' : '') },
       h('span', { class: 'jdot', style: 'background:' + c }, String(i + 1)),
       h('div', { style: 'flex:1' },
-        h('b', null, tr ? modeIcon(o0.no) + ' Train at ' + stopName(leg.board) + ' (' + stnCode(leg.board, o0.no) + ')' : '🚌 Board at ' + stopName(leg.board) + ' (' + leg.board + ')'),
-        h('div', { class: 'meta' }, (i === 0 && li.live ? 'Next you can catch: ' + li.live.no + ' in ' + Math.round(li.live.wait) + ' min · ' : 'Wait ≈ ' + Math.round(li.wait) + ' min · ') + 'ride ≈ ' + Math.round(li.ride) + ' min' + (multiAlight ? '' : ' · alight ' + stopName(onOpts(leg)[0].alight))),
+        h('b', null, i === 0 && J.onBus === 'on' ? '🚌 You\'re on the ' + o0.no + ' – get off at ' + stopName(o0.alight) + ' (' + o0.alight + ')' : tr ? modeIcon(o0.no) + ' Train at ' + stopName(leg.board) + ' (' + stnCode(leg.board, o0.no) + ')' : '🚌 Board at ' + stopName(leg.board) + ' (' + leg.board + ')'),
+        h('div', { class: 'meta' }, (i === 0 && J.onBus === 'on' ? '🚌 You\'re on it · ' : i === 0 && li.live ? 'Next you can catch: ' + li.live.no + ' in ' + Math.round(li.live.wait) + ' min · ' : 'Wait ≈ ' + Math.round(li.wait) + ' min · ') + 'ride ≈ ' + Math.round(li.ride) + ' min' + (multiAlight ? '' : ' · alight ' + stopName(onOpts(leg)[0].alight))),
         optRows,
         editing ? h('div', { class: 'row', onclick: e => e.stopPropagation() },
           h('button', { class: 'pill', onclick: () => editSwap(J, i) }, tr ? '🔄 Other line / bus' : '🔄 Swap bus'),
@@ -5568,7 +5635,7 @@ function openPlanDetail(J, keepEdit) {
     h('div', { class: 'row' },
       h('button', { class: 'pill', onclick: () => { PLAN.tab = PLAN.results ? 'routes' : 'start'; PLAN.results ? renderPlanResults() : renderPlanForm(); } }, '‹ Routes'),
       h('button', { class: 'pill', onclick: () => saveRoute(J) }, '⭐ Save route'),
-      h('button', { class: 'pill primary', onclick: () => startJourney(J) }, '▶ Start journey')));
+      J.onBus && PLAN.onward ? h('button', { class: 'pill primary', onclick: () => onwardGo(J) }, '▶ Continue on this route') : h('button', { class: 'pill primary', onclick: () => startJourney(J) }, '▶ Start journey')));
   setPanelSummary(() => '🧭 ≈ ' + Math.round(ev.T) + ' min · ' + J.legs.map(legText).join(' → '));
   drawJourney(J, !keepEdit);
   if (!keepEdit) jpLoadLive(J.legs.map(l => l.board).filter(c => !isStn(c))).then(() => { if (PLAN.sel === J && panelState.key === 'plan-detail') openPlanDetail(J, true); });
@@ -6284,7 +6351,7 @@ function resetAll() {
   setPoll(null);
   stopTrip();
   state.setup = state.wait = state.arrived = null;
-  state.journey = null; PLAN.pick = null; if (PLAN.stopPick) stopPickEnd(); if (typeof jrClear === 'function') jrClear();
+  state.journey = null; PLAN.pick = null; PLAN.onward = null; state.keepTrip = false; if (PLAN.stopPick) stopPickEnd(); if (typeof jrClear === 'function') jrClear();
   stopTrain(); if (map.getSource('jr-pick')) map.getSource('jr-pick').setData(emptyFC());
   state.userMoved = false;
   enterMode('browse');

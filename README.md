@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.11 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.12 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -285,6 +285,8 @@ After **▶ Start journey** in Directions, the app takes you one step at a time:
 - **☰ Steps** (on the journey and on-board screens) lists all steps – tap the one you're at to jump there.
 - Steps and stops on the way before the one you start at are skipped.
 
+**Already on a bus without a plan?** On the on-board screen (or while waiting for a bus) tap **🧭 Where to next?** and choose your destination – e.g. you're on the 168 and want Changi Airport Ter 1. The app plans on from your bus: it checks the stops still ahead as places to get off and change, and lists the best trips, e.g. *🚌 168 (on it) › 🚌 858 – get off Aft Punggol Rd*. Tap one, then **▶ Continue on this route**: your bus keeps being tracked, the get-off alert moves to the new stop, and the journey carries on to the next bus as usual. **✕** takes you back to your bus with nothing changed. Stops on the way work here too.
+
 Lost or changed plans? Tap **🔄 Re-plan from here**.
 
 ---
@@ -377,4 +379,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.11 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.12 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).

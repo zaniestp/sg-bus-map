@@ -8,6 +8,35 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.12 – 4 Dec 2026  (App v5.12 · Worker v2.8)
+---------------------------------------------
+Plan on from the bus you're on
+
+New
+- "🧭 Where to next?" on the on-board screen and the waiting screen (when
+  you're not already on a planned journey). Choose a destination – the Start
+  is your bus, e.g. "🚌 On 168 · from Bef Piccadilly Circus/TPE".
+- The app tries each stop still ahead on your bus as the place to get off,
+  plans the rest from there, and lists the best whole trips:
+  "🚌 168 (on it) › 🚌 110 / 858B / 858 · get off Aft Punggol Rd ·
+  You're on the 168 – ride ≈ 6 min". Staying on and walking is included
+  when that's best. Stops on the way work too.
+- "▶ Continue on this route": keeps tracking your bus, moves the get-off
+  alert to the new stop and turns it into a planned journey (step 1/2 …,
+  ☰ Steps, Re-plan). From the waiting screen it waits for that bus with
+  the get-off stop set.
+- ✕ in Directions while planning on → back to your bus, nothing changed.
+
+Notes
+- Up to ~40 small searches (one per stop ahead): about 1–2 s on a phone.
+- If your bus has already passed the chosen get-off stop by the time you
+  tap Continue, the app says so – re-plan.
+
+Files changed: index.html, sw.js (version 5.12), README.md (Following a
+planned journey), CHANGELOG.txt
+Worker: no change (v2.8)
+
+
 v5.11 – 4 Dec 2026  (App v5.11 · Worker v2.8)
 ---------------------------------------------
 Journey: start at any step
