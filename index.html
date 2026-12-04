@@ -285,6 +285,14 @@
   .jsaved .pill { white-space: nowrap; }
   .jopts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   .tstn.cur { background: rgba(37,99,235,.14); border-radius: 10px; font-weight: 700; }
+  .kpi.tap { cursor: pointer; } .kpi.tap span { text-decoration: underline dotted; }
+  .upc .stopitem.cur { background: rgba(37,99,235,.14); border-radius: 10px; font-weight: 700; }
+  .upc .stopitem.off .seq { background: #dc2626; }
+  .upc .stopitem.after { opacity: .5; }
+  .upc .grp { margin: 8px 0 2px; font-size: 12px; color: var(--muted); }
+  .upc .stopitem button, .tstn .zm { border: 0; border-radius: 8px; padding: 5px 8px; font-size: 12px; font-weight: 700; background: #e8eefc; color: #0d2c6c; }
+  body[data-theme="night"] .upc .stopitem button, body[data-theme="night"] .tstn .zm { background: #24304a; color: #cfe0ff; }
+  .xchg { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; color: #fff; font-size: 11px; font-weight: 700; }
   .tstn.past { opacity: .45; }
   .pill.sm { padding: 5px 10px; font-size: 13px; }
   #pickBar { position: fixed; left: 10px; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 7; display: flex; align-items: center; gap: 8px;
@@ -443,7 +451,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.12', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.13', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -4026,7 +4034,8 @@ function setAlight(i) {
 let tripUI = null;
 function renderTripPanel() {
   const T = state.trip; if (!T) return;
-  tripUI = { next: h('div', { class: 'big' }), alight: h('div', { class: 'sub' }), stops: h('b'), dist: h('b'), eta: h('b'), src: h('div', { class: 'status' }) };
+  tripUI = { next: h('div', { class: 'big' }), alight: h('div', { class: 'sub' }), stops: h('b'), dist: h('b'), eta: h('b'), src: h('div', { class: 'status' }), list: h('div', { class: 'stoplist upc', hidden: !T.showList }), sig: '' };
+  const toggle = () => { T.showList = !T.showList; tripUI.list.hidden = !T.showList; tripUI.sig = ''; if (tripUI.lbl) tripUI.lbl.textContent = T.alightIdx != null ? 'stops left ' + (T.showList ? '▴' : '▾') : (T.showList ? '▴ Hide' : '▾ Coming up'); updateTripPanel(true); };
   const simBtn = T.sim ? h('button', { class: 'pill', onclick: e => { const s = T.simState; s.mult = s.mult === 1 ? 4 : s.mult === 4 ? 10 : 1; e.target.textContent = 'Sim ' + s.mult + '×'; } }, 'Sim ' + (T.simState ? T.simState.mult : 4) + '×') : null;
   if (T.pending) {
     setPanelKeyed('trip-leg',
@@ -4042,10 +4051,11 @@ function renderTripPanel() {
     h('div', { class: 'sub' }, 'Next stop'), tripUI.next,
     T.alightIdx != null
       ? [tripUI.alight, h('div', { class: 'kpis' },
-          h('div', { class: 'kpi' }, tripUI.stops, h('span', null, 'stops left')),
+          h('div', { class: 'kpi tap', onclick: toggle, title: 'Show the stops coming up' }, tripUI.stops, tripUI.lbl = h('span', null, 'stops left ' + (T.showList ? '▴' : '▾'))),
           h('div', { class: 'kpi' }, tripUI.dist, h('span', null, 'distance')),
           h('div', { class: 'kpi' }, tripUI.eta, h('span', null, 'to your stop')))]
-      : h('div', { class: 'note' }, 'Choose your alighting stop to get alerts.'),
+      : [h('div', { class: 'note' }, 'Choose your alighting stop to get alerts.'), h('button', { class: 'pill', onclick: toggle }, tripUI.lbl = h('span', null, T.showList ? '▴ Hide' : '▾ Coming up'))],
+    tripUI.list,
     jTripLine(),
     h('div', { class: 'row' },
       h('button', { class: 'pill primary', onclick: () => openAlightPicker(false) }, T.alightIdx != null ? 'Change stop' : 'Choose alighting stop'),
@@ -4089,7 +4099,34 @@ function updateTripPanel(force) {
     else mins = Math.round(dist / Math.max(T.speed || 0, 5) / 60);
     tripUI.eta.textContent = mins == null ? '–' : (mins <= 0 ? '<1 min' : '≈' + mins + ' min');
   }
+  if (T.showList) paintUpcoming(T);
   tripUI.src.textContent = T.sim ? '🧪 Simulated ride' : (T.gpsFresh ? '📡 Position from your GPS' : (T.myVid ? '🕒 GPS weak – using LTA estimate' : '⏳ Waiting for GPS…'));
+}
+// v5.13: the stops coming up (to your stop, then a few after it, greyed) – tap one to see it on the map
+function paintUpcoming(T) {
+  const R = T.R, nx = nextStopIdx(R, T.disp); if (nx < 0) return;
+  const sig = nx + '|' + T.alightIdx + '|' + Math.floor(Date.now() / 15000);
+  if (tripUI.sig === sig) return; tripUI.sig = sig;
+  const end = T.alightIdx != null && T.alightIdx >= nx ? Math.min(R.codes.length - 1, T.alightIdx + 3) : Math.min(R.codes.length - 1, nx + 9);
+  const lta = T.ltaEta && !T.sim ? minsUntil(T.ltaEta) : null, dA = T.alightIdx != null ? Math.max(1, R.stopCh[T.alightIdx] - T.disp) : null;
+  const v = Math.max(T.speed || 0, 5), rows = [];
+  for (let k = nx; k <= end; k++) {
+    const d = Math.max(0, R.stopCh[k] - T.disp), after = T.alightIdx != null && k > T.alightIdx, off = k === T.alightIdx;
+    let m = lta != null && dA && !after ? lta * d / dA : d / v / 60 + (k - nx) * 0.3;
+    m = Math.round(m);
+    if (after && k === T.alightIdx + 1) rows.push(h('div', { class: 'grp' }, 'After your stop'));
+    const code = R.codes[k];
+    rows.push(h('div', { class: 'stopitem' + (k === nx ? ' cur' : '') + (off ? ' off' : '') + (after ? ' after' : ''), onclick: () => {
+        T.follow = false; $('followBtn').hidden = false;
+        map.easeTo({ center: stopLL(code), zoom: 17.5, duration: 700 });
+        map.getSource('sel-stop').setData({ type: 'Feature', geometry: { type: 'Point', coordinates: stopLL(code) }, properties: {} });
+      } },
+      h('span', { class: 'seq' }, off ? '🏁' : String(k - nx + 1)),
+      h('div', { class: 'nm' }, stopName(code), h('small', null, code + (k === nx ? ' · next' : '') + (off ? ' · get off here' : ''))),
+      h('span', { class: 'meta' }, m <= 0 ? '<1 min' : '≈ ' + m + ' min'),
+      off ? null : h('button', { onclick: e => { e.stopPropagation(); setAlight(k); toast('🏁 Get off at ' + stopName(code)); } }, '🏁')));
+  }
+  tripUI.list.replaceChildren(...rows);
 }
 function tripProgress() {
   const T = state.trip; if (!T || T.pending) return;
@@ -6175,17 +6212,21 @@ function trainExitHint() {                     // which exit suits what comes ne
 function renderTrainPanel() {
   const T = state.train; if (!T) return;
   const col = RAIL.ln[T.no].c;
+  const xchg = c => [...new Set(RAIL.by[c].lines.filter(k => RAIL.lab[k] !== RAIL.lab[T.no]).map(k => k))].filter((k, i, a) => a.findIndex(x => RAIL.lab[x] === RAIL.lab[k]) === i)
+    .map(k => h('span', { class: 'xchg', style: 'background:' + RAIL.ln[k].c }, '🔁 ' + RAIL.lab[k]));
   const rows = T.seq.map((c, k) => h('div', { class: 'stopitem tstn', 'data-k': k, onclick: () => { trainSetAt(k); toast('📍 At ' + RAIL.by[c].name); } },
     h('span', { class: 'seq', style: 'background:' + col }, k === T.seq.length - 1 ? '🏁' : k === 0 ? '▶' : String(k)),
-    h('div', { class: 'nm' }, RAIL.by[c].name, h('small', null, stnCode(c, T.no) + (k === 0 ? ' · boarded' : ''))),
-    h('span', { class: 'meta tt' }, '')));
+    h('div', { class: 'nm' }, RAIL.by[c].name, h('small', null, stnCode(c, T.no) + (k === 0 ? ' · boarded' : ''), xchg(c))),
+    h('span', { class: 'meta tt' }, ''),
+    h('button', { class: 'zm', title: 'Show on the map', onclick: e => { e.stopPropagation(); T.follow = false; map.easeTo({ center: stopLL(c), zoom: 16, duration: 700 }); } }, '🔍')));
+  T.listOff = !!T.listOff;
   setPanelKeyed('train',
     panelHead(modeIcon(T.no) + ' ' + noLabel(T.no) + ' ' + stnTowards(T.no, T.dir, T.board), null),
     h('div', { class: 'big', id: 'trNext', style: 'font-size:18px' }, ''),
-    h('div', { class: 'sub', id: 'trOff' }, ''),
+    h('div', { class: 'sub', id: 'trOff', style: 'cursor:pointer', title: 'Show / hide the stations', onclick: () => { T.listOff = !T.listOff; const L = $('trList'); if (L) L.hidden = T.listOff; paintTrain(); } }, ''),
     h('div', { class: 'meta', id: 'trSrc' }, ''),
     T.journey ? jTripLine() : null,
-    h('div', { class: 'stoplist', id: 'trList', style: 'max-height:34vh' }, rows),
+    h('div', { class: 'stoplist', id: 'trList', style: 'max-height:34vh', hidden: T.listOff }, rows),
     h('div', { class: 'meta', style: 'margin:4px 0' }, 'Times are estimates. The app also uses your location and the train\'s stops. Tap the station you are at to correct it.'),
     h('div', { class: 'row' },
       h('button', { class: 'pill', onclick: () => trainSetAt(state.train.cur - 1) }, '◀'),
@@ -6208,7 +6249,7 @@ function paintTrain() {
                    : fresh && T.src === 'gps' ? '📍 Position from your location' : fresh && T.src === 'motion' ? '🧭 Position from the train\'s stops (motion sensor)'
                    : fresh && T.src === 'you' ? '👆 Position set by you' : '⏱ Estimated from the time';
   }
-  if (oE) oE.textContent = 'Get off at ' + RAIL.by[T.alight].name + ' (' + stnCode(T.alight, T.no) + ') · ' + (n - 1 - T.cur) + ' station' + (n - 1 - T.cur === 1 ? '' : 's') + ' · ≈ ' + Math.max(0, Math.round(left / T.speed)) + ' min · arrive ≈ ' + real(Math.max(0, left));
+  if (oE) oE.textContent = 'Get off at ' + RAIL.by[T.alight].name + ' (' + stnCode(T.alight, T.no) + ') · ' + (n - 1 - T.cur) + ' station' + (n - 1 - T.cur === 1 ? '' : 's') + (T.listOff ? ' ▾' : ' ▴') + ' · ≈ ' + Math.max(0, Math.round(left / T.speed)) + ' min · arrive ≈ ' + real(Math.max(0, left));
   document.querySelectorAll('#trList .tstn').forEach(el => {
     const k = +el.dataset.k; el.classList.toggle('cur', k === T.cur); el.classList.toggle('past', k < T.cur);
     const tt = el.querySelector('.tt'); if (tt) tt.textContent = k <= T.cur ? (k === T.cur ? '● here' : '') : real(T.tt[k] - e);

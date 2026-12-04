@@ -8,6 +8,27 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.13 – 4 Dec 2026  (App v5.13 · Worker v2.8)
+---------------------------------------------
+On board: see the stops coming up
+
+New
+- Bus: tap "5 stops left ▾" on the on-board screen to open the list of
+  stops coming up – number, name, stop code and ≈ minutes; the next stop is
+  highlighted and your get-off stop is marked 🏁. A few stops after yours
+  are shown greyed under "After your stop". The list follows the bus as it
+  moves. Tap a stop to see it on the map; tap 🏁 on a row to get off there
+  instead. Tap again (▴) to hide it.
+- No get-off stop chosen yet: "▾ Coming up" shows the next 10 stops.
+- Train: tap "… · 15 stations ▴" to hide / show the station list. Stations
+  now show the lines you can change to (🔁 CCL, 🔁 DTL, 🔁 TEL …), and each has
+  a 🔍 button to see it on the map. Tapping a station still means
+  "I'm here", as before.
+
+Files changed: index.html, sw.js (version 5.13), CHANGELOG.txt
+Worker: no change (v2.8)
+
+
 v5.12 – 4 Dec 2026  (App v5.12 · Worker v2.8)
 ---------------------------------------------
 Plan on from the bus you're on
