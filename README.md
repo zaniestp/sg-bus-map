@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.10 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.11 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -278,6 +278,13 @@ After **▶ Start journey** in Directions, the app takes you one step at a time:
 - **Stop on the way:** when you get off there, it tells you, then shows a **📍 Stop on the way** screen. If you set a stay time it counts down and reminds you (with a notification) when it's time to move on; **Until I tap Continue** waits for you. Tap **▶ Continue** to carry on with the next bus or train.
 - At the end, it shows the walk to your destination, with your walking note if you saved one.
 
+**Starting part-way through** – already at a later stop, or already on the bus?
+- When you tap **▶ Start journey**, the app checks your GPS. If you're at a later boarding stop it asks *"📍 You're at Woodlands Int – start from step 2?"*; if you're moving along a later bus route it asks *"🚌 Looks like you're on the 858 – Yes, I'm on 858?"*. Tap **No, from the beginning** to start at step 1 as usual.
+- Or pick it yourself: in the route details every later step has **▶ Start here**.
+- On a bus step, **🚌 I'm on 858** (under *Already on board?*) skips the waiting and tracks your bus straight away from GPS, with the get-off alert set.
+- **☰ Steps** (on the journey and on-board screens) lists all steps – tap the one you're at to jump there.
+- Steps and stops on the way before the one you start at are skipped.
+
 Lost or changed plans? Tap **🔄 Re-plan from here**.
 
 ---
@@ -370,4 +377,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.10 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.11 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).

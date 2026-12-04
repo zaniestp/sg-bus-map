@@ -8,6 +8,35 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.11 – 4 Dec 2026  (App v5.11 · Worker v2.8)
+---------------------------------------------
+Journey: start at any step
+
+New
+- ▶ Start journey checks your GPS first:
+  - at a later boarding stop → "📍 You're at Woodlands Int – start from
+    step 2?" (Yes, start there / No, from the beginning)
+  - moving along a later bus's route → "🚌 Looks like you're on the 858" with
+    one "Yes, I'm on …" button per bus in that step (several buses can
+    share a road, so you pick)
+  - at the first stop, or no GPS → starts at step 1 as before.
+- Route details: "▶ Start here" on every later step.
+- Bus steps: "Already on board? 🚌 I'm on 858" – skips the waiting and tracks
+  the bus from GPS straight away, with the get-off alert set.
+- "☰ Steps" on the journey, stop-on-the-way and on-board screens: lists all
+  steps (✓ done, ▶ now) – tap one to jump there.
+- Steps and stops on the way before your starting step are skipped; the
+  first step says "Go to <stop>" instead of "Stay at" / "From …".
+
+Notes
+- Trains: underground there's usually no GPS – use ▶ Start here on the train
+  step, then tap the station you're at.
+
+Files changed: index.html, sw.js (version 5.11), README.md (Following a
+planned journey), CHANGELOG.txt
+Worker: no change (v2.8)
+
+
 v5.10 – 4 Dec 2026  (App v5.10 · Worker v2.8)
 ---------------------------------------------
 Directions: stops on the way, and stations in the stop picker

@@ -443,7 +443,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.10', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.11', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -5535,7 +5535,8 @@ function openPlanDetail(J, keepEdit) {
           h('button', { class: 'pill', onclick: () => editAlight(J, i) }, '🏁 Get off elsewhere'),
           tr ? null : h('button', { class: 'pill', onclick: () => editBoard(J, i) }, '🚏 Board elsewhere'),
           h('button', { class: 'pill', onclick: () => { PLAN.editLeg = null; openPlanDetail(J, true); } }, '✓ Done')) :
-        h('div', { class: 'row', style: 'margin:4px 0 0' }, h('button', { class: 'pill sm', onclick: e => { e.stopPropagation(); PLAN.editLeg = i; openPlanDetail(J, true); } }, '✏️ Edit this ' + (tr ? 'train' : 'bus'))))));
+        h('div', { class: 'row', style: 'margin:4px 0 0' }, h('button', { class: 'pill sm', onclick: e => { e.stopPropagation(); PLAN.editLeg = i; openPlanDetail(J, true); } }, '✏️ Edit this ' + (tr ? 'train' : 'bus')),
+          i > 0 ? h('button', { class: 'pill sm', onclick: e => { e.stopPropagation(); startJourney(J, i); } }, '▶ Start here') : null))));
   });
   const lastO = onOpts(J.legs[J.legs.length - 1])[0];
   const note = FAV.noteFor(fav, lastO.alight);
@@ -5745,9 +5746,73 @@ function favImport() {
 }
 
 // ---------- start the journey: step by step, reusing waiting + on-board tracking ----------
-function startJourney(J) {
-  state.journey = { J: JSON.parse(JSON.stringify({ ...J, walkSwap: undefined })), i: 0 };
+// v5.11: start at any step – picked by hand (▶ Start here) or suggested from GPS – and "I'm on it" to start on board
+function startJourney(J, startAt, onBus) {
+  if (startAt == null) {                         // ▶ Start journey: are you already further along?
+    const g = jGuess(J);
+    if (g) return jAskStart(J, g);
+    startAt = 0;
+  }
+  state.journey = { J: JSON.parse(JSON.stringify({ ...J, walkSwap: undefined })), i: startAt, first: startAt };
+  if (startAt > 0) state.journey.viaDone = startAt;     // stops on the way before this step are skipped
   jStep();
+  if (onBus) { const o = onOpts(state.journey.J.legs[startAt]).find(x => x.no === onBus); if (o) jOnIt(o); }
+}
+// where you are now vs the plan: on a later bus (moving along its route) or at a later boarding stop
+function jGuess(J) {
+  const u = state.user; if (!u || Date.now() - u.t > 60000) return null;
+  const p = toXY(u.ll), moving = u.speed != null && u.speed > 3;
+  if (J.legs[0] && distM(u.ll, stopLL(J.legs[0].board)) < 150 && !moving) return null;    // at the first stop: normal start
+  let on = null, at = null;
+  J.legs.forEach((leg, i) => {
+    if (legTrain(leg)) return;
+    if (moving) {
+      const nos = onOpts(leg).filter(o => {
+        const R = getRoute(o.no, o.dir), bi = R.codes.indexOf(leg.board); if (bi < 0) return false;
+        let ai = -1; for (let q = bi + 1; q < R.codes.length; q++) if (R.codes[q] === o.alight) { ai = q; break; }
+        if (ai < 0) return false;
+        const r = projectRange(R, p, R.stopCh[bi] - 50, R.stopCh[ai] - 30);
+        return r && r.d < 60;
+      }).map(o => o.no);
+      if (nos.length && !on) on = { i, kind: 'on', nos };
+    }
+    if (i > 0) { const d = distM(u.ll, stopLL(leg.board)); if (d < 150 && (!at || d < at.d)) at = { i, kind: 'at', d }; }
+  });
+  return on || at;
+}
+function jAskStart(J, g) {
+  const leg = J.legs[g.i];
+  const title = g.kind === 'on' ? '🚌 Looks like you\'re on the ' + g.nos.join(' or ') : '📍 You\'re at ' + stopName(leg.board);
+  setPanelKeyed('jask',
+    panelHead('▶ Start journey', null),
+    h('div', { class: 'big', style: 'font-size:18px' }, title),
+    h('div', { class: 'sub' }, 'That\'s step ' + (g.i + 1) + ' of ' + J.legs.length + ': ' + legText(leg) + ' from ' + stopName(leg.board) + '.'),
+    h('div', { class: 'row' },
+      g.kind === 'on' ? g.nos.map(no => h('button', { class: 'pill primary', onclick: () => startJourney(J, g.i, no) }, 'Yes, I\'m on ' + no))
+        : h('button', { class: 'pill primary', onclick: () => startJourney(J, g.i) }, 'Yes, start there'),
+      h('button', { class: 'pill', onclick: () => startJourney(J, 0) }, 'No, from the beginning')),
+    h('div', { class: 'row' }, h('button', { class: 'pill', onclick: () => openPlanDetail(J, true) }, '‹ Back')));
+}
+// already on the bus: skip the waiting, track it from GPS
+function jOnIt(o) {
+  const JR = state.journey; if (!JR) return;
+  jWait(o);
+  if (isTrainNo(o.no) || !state.wait) return;
+  boardNow(false);
+  toast('🚌 On ' + o.no + ' – tracking your bus');
+}
+// ☰ Steps: jump to any step
+function jSteps() {
+  const JR = state.journey; if (!JR) return;
+  const J = JR.J;
+  const jump = i => { clearTimeout(JR.viaT); stopTrip(); stopTrain(); state.wait = null; JR.i = i; JR.first = i; JR.viaDone = i; JR.atEnd = false; JR.vk = 0; jStep(); };
+  setPanelKeyed('jsteps',
+    panelHead('☰ Steps', null),
+    h('div', { class: 'sub' }, 'Tap the step you\'re at:'),
+    J.legs.map((leg, i) => h('div', { class: 'res', onclick: () => jump(i) }, h('div', { class: 'tx' },
+      (i < JR.i ? '✓ ' : i === JR.i ? '▶ ' : '') + 'Step ' + (i + 1) + ' · ' + legText(leg) + (leg.vias ? '  (after 📍 ' + leg.vias.map(v => v.label).join(', ') + ')' : ''),
+      h('small', null, 'from ' + stopName(leg.board) + ' · ' + scode(leg.board) + ' → ' + stopName(onOpts(leg)[0].alight))))),
+    h('div', { class: 'row' }, h('button', { class: 'pill', onclick: () => { if (state.trip) return renderTripPanel(); if (state.train) return renderTrainPanel(); if (state.wait) return renderWaitPanel(); JR.atEnd ? jVia() : jStep(); } }, '‹ Back')));
 }
 function jLegCount() { return state.journey ? state.journey.J.legs.length : 0; }
 function jStep() {
@@ -5764,8 +5829,9 @@ function jStep() {
   const here = state.user ? state.user.ll : null;
   const ex = isStn(leg.board) ? nearestExit(leg.board, i === 0 ? (here || (J.from && J.from.ll)) : stopLL(prevA)) : null;
   const walkTo = from => '🚶 Walk ' + fmtDist(pWalk(from, leg.board)) + ' (≈' + walkMins(pWalk(from, leg.board)) + ' min) to ' + stopName(leg.board) + (ex ? ', ' + exitTxt(ex) : ' · ' + leg.board);
-  const lastVia = leg.vias ? leg.vias[leg.vias.length - 1] : null;
-  const how = lastVia ? (pWalk(lastVia.code || lastVia.ll, leg.board) > 25 ? '🚶 From ' + lastVia.label + ', walk ' + fmtDist(pWalk(lastVia.code || lastVia.ll, leg.board)) + ' (≈' + walkMins(pWalk(lastVia.code || lastVia.ll, leg.board)) + ' min) to ' + stopName(leg.board) + ' · ' + scode(leg.board) : 'Go to ' + stopName(leg.board) + ' · ' + scode(leg.board))
+  const lastVia = leg.vias ? leg.vias[leg.vias.length - 1] : null, firstHere = i === (JR.first || 0);
+  const how = firstHere && i > 0 ? (here && distM(here, bll) > 60 ? walkTo(here) : 'Go to ' + stopName(leg.board) + ' · ' + scode(leg.board))   // started here by hand
+            : lastVia ? (pWalk(lastVia.code || lastVia.ll, leg.board) > 25 ? '🚶 From ' + lastVia.label + ', walk ' + fmtDist(pWalk(lastVia.code || lastVia.ll, leg.board)) + ' (≈' + walkMins(pWalk(lastVia.code || lastVia.ll, leg.board)) + ' min) to ' + stopName(leg.board) + ' · ' + scode(leg.board) : 'Go to ' + stopName(leg.board) + ' · ' + scode(leg.board))
             : i === 0 ? (here && distM(here, bll) > 60 ? walkTo(here) : 'Go to ' + stopName(leg.board) + ' · ' + scode(leg.board))
             : prevA === leg.board ? (tr ? '🔁 Change to the ' + legText(leg) + ' platform at ' + stopName(leg.board) : 'Stay at ' + stopName(leg.board) + ' · ' + leg.board)
             : isStn(prevA) ? '🚶 Leave by ' + exitTxt(nearestExit(prevA, bll)) + ', walk ' + fmtDist(pWalk(prevA, leg.board)) + ' to ' + stopName(leg.board) + ' · ' + scode(leg.board)
@@ -5787,9 +5853,10 @@ function jStep() {
     h('div', { class: 'big', style: 'font-size:18px' }, how),
     h('div', { class: 'sub' }, tr ? 'Take the ' + legText(leg) + ' – tap it once you are on the train:' : 'Take ' + onOpts(leg).map(o => o.no).join(' or ') + ' – tap the bus you are waiting for:'),
     list,
-    tr ? h('button', { class: 'pill primary', style: 'margin-top:6px', onclick: () => jWait(onOpts(leg)[0]) }, '▶ I\'m on the train') : null,
+    tr ? h('button', { class: 'pill primary', style: 'margin-top:6px', onclick: () => jWait(onOpts(leg)[0]) }, '▶ I\'m on the train')
+       : h('div', { class: 'row', style: 'margin:6px 0 0' }, h('span', { class: 'meta' }, 'Already on board?'), onOpts(leg).map(o => h('button', { class: 'pill sm', onclick: () => jOnIt(o) }, '🚌 I\'m on ' + o.no))),
     h('div', { class: 'meta', style: 'margin-top:6px' }, next ? (next.vias ? '📍 Then your stop on the way: ' + next.vias.map(v => v.label).join(', ') : '🔁 Then change at ' + stopName(onOpts(leg)[0].alight) + ' to ' + legText(next)) : J.endVias ? '📍 Then your stop on the way: ' + J.endVias.map(v => v.label).join(', ') : '🏁 Then walk to ' + placeName(J.to)),
-    h('div', { class: 'row' }, h('button', { class: 'pill', onclick: replanHere }, '🔄 Re-plan from here'), h('button', { class: 'pill', onclick: () => confirmRestart() }, 'End journey')));
+    h('div', { class: 'row' }, h('button', { class: 'pill', onclick: jSteps }, '☰ Steps'), h('button', { class: 'pill', onclick: replanHere }, '🔄 Re-plan from here'), h('button', { class: 'pill', onclick: () => confirmRestart() }, 'End journey')));
   setPanelSummary(() => '🧭 Step ' + (i + 1) + '/' + J.legs.length + ' · ' + legText(leg) + ' at ' + stopName(leg.board));
   if (!tr) { const poll = async () => { await jpLoadLive([leg.board]); if (state.mode === 'journey' && panelState.key === 'jstep:' + i) paint(); }; setPoll(poll, 30000); }
 }
@@ -5883,7 +5950,7 @@ function jVia() {
     walkIn > 25 ? h('div', { class: 'sub' }, '🚶 Walk ' + fmtDist(walkIn) + ' (≈' + walkMins(walkIn) + ' min) from ' + fromTxt) : null,
     timeLine,
     h('div', { class: 'meta', style: 'margin-top:6px' }, nextTxt),
-    h('div', { class: 'row' }, h('button', { class: 'pill primary', onclick: go }, '▶ Continue'), h('button', { class: 'pill', onclick: replanHere }, '🔄 Re-plan from here'), h('button', { class: 'pill', onclick: () => confirmRestart() }, 'End journey')));
+    h('div', { class: 'row' }, h('button', { class: 'pill primary', onclick: go }, '▶ Continue'), h('button', { class: 'pill', onclick: jSteps }, '☰ Steps'), h('button', { class: 'pill', onclick: replanHere }, '🔄 Re-plan from here'), h('button', { class: 'pill', onclick: () => confirmRestart() }, 'End journey')));
   setPanelSummary(() => '📍 ' + v.label + ' · ' + (v.stay === 'tap' ? 'tap Continue' : v.stay ? 'stay ' + v.stay + ' min' : 'straight on'));
 }
 function replanHere() {
@@ -5907,6 +5974,7 @@ function jTripLine() {
   const J = JR.J, i = JR.i, next = J.legs[i + 1];
   return h('div', { class: 'jnote', style: 'margin:4px 0' },
     '🧭 Step ' + (i + 1) + '/' + J.legs.length + ' · ' + (next ? (next.vias ? 'then your stop on the way: ' + next.vias[0].label : 'then change to ' + legText(next) + ' at ' + stopName(next.board)) : J.endVias ? 'then your stop on the way: ' + J.endVias[0].label : 'then walk to ' + placeName(J.to)),
+    ' ', h('button', { class: 'pill', style: 'padding:3px 9px;font-size:13px', onclick: jSteps }, '☰ Steps'),
     ' ', h('button', { class: 'pill', style: 'padding:3px 9px;font-size:13px', onclick: replanHere }, 'Re-plan'));
 }
 
