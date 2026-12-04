@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.8 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.8.1 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -355,4 +355,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.8 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.8.1 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).

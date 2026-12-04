@@ -8,6 +8,39 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.8.1 – 4 Dec 2026  (App v5.8.1 · Worker v2.8)
+-------------------------------------------------
+Building colours: one postal code, one place
+
+Fixed
+- Tampines West Community Club was coloured pink and labelled
+  "St. Hilda's Primary School". OneMap puts the address points for both
+  2 Tampines Ave 3 (529706, the school) and 5 Tampines Ave 3 (529705, the
+  CC) inside the CC building, and the school's MOE postal code used to win.
+- New rule: when a building holds addresses with different postal codes,
+  it keeps its own one – the address whose name matches the map's own pin
+  in that building (e.g. "Tampines West Community Club"), else the address
+  point nearest the middle of the building. A school code no longer wins
+  just for being on the MOE list.
+- The other address moves to the building whose map pin or school grounds
+  carry the same name, within 300 m (here: St. Hilda's Primary across the
+  road, which now gets its colour and name label from its MOE postal code).
+  If no building matches, the address is left off – nothing is guessed.
+- Linked HDB blocks (one building, several block postal codes) are not
+  affected: the rule only applies when a named place or a school code is
+  involved.
+
+Result
+- Tampines West CC: grey (Other / no info); long-press shows only
+  5 Tampines Avenue 3, 529705.
+- St. Hilda's Primary School: pink, name label on its main building;
+  long-press shows only 2 Tampines Avenue 3, 529706.
+
+Files changed: index.html, sw.js (version 5.8.1), README.md (version line),
+CHANGELOG.txt
+Worker: no change (v2.8)
+
+
 v5.8 – 4 Dec 2026  (App v5.8 · Worker v2.8)
 -------------------------------------------
 Clearer journey maps in 🧭 Directions

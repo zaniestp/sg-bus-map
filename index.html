@@ -430,7 +430,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.8', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.8.1', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1752,21 +1752,53 @@ function computeBldg() {
     if (i == null) continue;
     (BLDG.info.addr[i] ||= new Set()).add(String(hn));
   }
-  // a school building keeps only the school's own address: another address found inside it (a CC, a kindergarten next door)
-  // goes to the nearest other building within 60 m that has no address of its own – or is left off
+  // v5.8.1 – one postal code, one place. If a building holds addresses with different postal codes (e.g. OneMap puts
+  // the points for St Hilda's Primary 529706 and Tampines West CC 529705 both inside the CC), it keeps the one that is
+  // its own: the address whose name matches the map's own pin in that building, else the point nearest its middle.
+  // A school code never wins just for being on the MOE list. The other address goes to the building whose map pin
+  // (or school grounds) carries the same name, within 300 m – or is left off. Nothing is guessed.
   const isSchoolAddr = a => (a.p && PLACES.schools.has(a.p)) || (a.n && a.n !== 'NIL' && SCHOOL_NAME.test(a.n.toUpperCase()));
+  const normNm = t => String(t || '').toUpperCase().replace(/\bSAINT\b/g, 'ST').replace(/[^A-Z0-9]/g, '');
+  const sameName = (x, y) => { x = normNm(x); y = normNm(y); return x.length >= 5 && y.length >= 5 && (x === y || (Math.min(x.length, y.length) >= 10 && (x.includes(y) || y.includes(x)))); };
+  const addrName = a => a.n && a.n !== 'NIL' ? a.n : '';
+  const namedPois = pois.filter(q => q.name);
+  const poisIn = i => { const bx = ringBox(list[i].xy); return namedPois.filter(q => q.x >= bx[0] - 8 && q.x <= bx[2] + 8 && q.y >= bx[1] - 8 && q.y <= bx[3] + 8 && (inRing([q.x, q.y], list[i].xy) || ringDist([q.x, q.y], list[i].xy) <= 8)); };
+  const mid = i => { const r = list[i].xy, n = r.length - 1 || 1; let x = 0, y = 0; for (let k = 0; k < n; k++) { x += r[k][0]; y += r[k][1]; } return [x / n, y / n]; };
   const moved = [];
   Object.keys(BLDG.info.om).forEach(k => {
     const i = +k, om = BLDG.info.om[k];
-    if (!om || om.length < 2 || !om.some(isSchoolAddr)) return;
-    const keep = om.filter(isSchoolAddr); moved.push(...om.filter(a => !isSchoolAddr(a)).map(a => [a, i])); BLDG.info.om[i] = keep;
+    const codes = [...new Set((om || []).map(a => a.p).filter(p => p && p !== 'NIL'))];
+    if (codes.length < 2) return;
+    // linked HDB blocks really are one building with several postal codes: only sort it out when a named place
+    // (a school, CC, mall …) or an MOE school code is one of them
+    if (!om.some(a => (addrName(a) && !/^HDB\b/i.test(addrName(a))) || PLACES.schools.has(a.p))) return;
+    const pins = poisIn(i).map(q => q.name);
+    let own = codes.filter(c => om.some(a => a.p === c && pins.some(n => sameName(n, addrName(a)))));
+    if (own.length !== 1) {                                   // no single name match: the point nearest the middle of the building
+      const m = mid(i), pool = own.length ? own : codes;
+      own = [pool.map(c => ({ c, d: Math.min(...om.filter(a => a.p === c).map(a => Math.hypot(...[0, 1].map(t => toXY([a.lng, a.lat])[t] - m[t])))) })).sort((x, y) => x.d - y.d)[0].c];
+    }
+    BLDG.info.om[i] = om.filter(a => a.p === own[0] || !a.p || a.p === 'NIL');
+    moved.push(...om.filter(a => a.p && a.p !== 'NIL' && a.p !== own[0]).map(a => [a, i]));
   });
-  for (const [a, from] of moved) {
-    const q = toXY([a.lng, a.lat]); let i = null, bd = 60;
-    for (let gx = Math.floor((q[0] - 60) / cell2); gx <= Math.floor((q[0] + 60) / cell2); gx++)
-      for (let gy = Math.floor((q[1] - 60) / cell2); gy <= Math.floor((q[1] + 60) / cell2); gy++)
-        for (const j of bgrid.get(gx + ',' + gy) || []) { if (j === from || BLDG.info.om[j] || list[j].outline) continue; const d = ringDist(q, list[j].xy); if (d < bd) { bd = d; i = j; } }
-    if (i != null) BLDG.info.om[i] = [a];
+  for (const [a, from] of moved) {                          // to the building that carries its name on the map – or nowhere
+    const nm = addrName(a) || (PLACES.schools.get(a.p) || ''); if (!nm) continue;
+    const q0 = toXY([a.lng, a.lat]);
+    const pin = namedPois.filter(q => sameName(q.name, nm) || (PLACES.schools.has(a.p) && sameName(q.name, PLACES.schools.get(a.p))))
+      .map(q => ({ q, d: Math.hypot(q.x - q0[0], q.y - q0[1]) })).filter(x => x.d <= 300).sort((x, y) => x.d - y.d)[0];
+    if (!pin) continue;
+    const pq = [pin.q.x, pin.q.y];
+    let to = findInside(pq);
+    if (to == null) {                                       // a school pin out on the field: the biggest building in those grounds
+      let best = null;
+      list.forEach((L, j) => { const ps = parts[j]; if (L.outline || j === from || !ps || !ps.ground || !inRing(pq, ps.ground)) return; if (!best || L.area > list[best].area) best = j; });
+      to = best;
+    }
+    if (to == null) { const j = findNear(pq); if (j != null && ringDist(pq, list[j].xy) <= 15) to = j; }
+    if (to == null || to === from) continue;
+    const have = BLDG.info.om[to];
+    if (have && have.some(x => x.p && x.p !== 'NIL' && x.p !== a.p)) continue;   // that building already has its own, different code
+    (BLDG.info.om[to] ||= []).push(a);
   }
   // pieces of one cluster share addresses and colours: the piece with an address (else the biggest) leads
   const members = new Map();
