@@ -1,0 +1,56 @@
+SG Bus Map (SGBus3D) – change history
+=====================================
+App:    https://zaniestp.github.io/sg-bus-map/
+Manual: README.md
+
+Newest version first. Each release lists the app (index.html) and
+Cloudflare Worker (worker.js) versions it was made for. Your versions are
+shown at the bottom of ⚙ Settings.
+
+
+v5.8 – 4 Dec 2026  (App v5.8 · Worker v2.8)
+-------------------------------------------
+Clearer journey maps in 🧭 Directions
+
+New
+- Direction arrows (›) along every bus and train ride on the map.
+- Each bus in a trip has its own colour with a white outline:
+  1st blue, 2nd magenta, 3rd orange-red (4th teal). Trains keep their
+  MRT/LRT line colour.
+- Board markers: big numbered circles ① ② ③ with a label,
+  e.g. "Board 65/129 · St. Hilda's Sec Sch".
+- Get-off markers: hollow circles with a label, e.g. "Get off · Opp Blk 945".
+  Changing bus at the same stop shows one marker only. A and B stay.
+- Walks: grey dashed line with a 🚶 distance tag, e.g. "🚶 170 m",
+  or "🚶 50 m cross" for crossing to the stop opposite. Short walks
+  between buses are shown too.
+- Tap a step (walk, bus, train, A or B) to zoom the map to just that part;
+  the step is highlighted. Tap the time at the top, or the coloured route
+  bar, to see the whole trip. Everything stays above the panel and clear of
+  the map buttons.
+- Better route choice: if a bus ride is only 1–2 stops, the app checks
+  whether you could walk straight to the next bus instead (for example,
+  cross the road and catch it on the other side). If that's no more than
+  about 4 min slower, the walking version is offered first, marked in green
+  ("🚶 Walk 40 m instead of 1 stop on bus 65 / 129 …"). The bus version
+  stays in the list. Example: St Hilda's Sec Sch (76129) → Temasek Poly
+  (75239) now suggests crossing to Opp St. Hilda's Sec Sch for bus 129.
+
+Changed
+- Live buses are hidden while you look at a route plan, and come back when
+  you tap ▶ Start journey.
+- Building colours fade while a route plan is shown, so the route stands out.
+- "✏️ Edit this bus/train" is now a button under each step (tapping the step
+  itself zooms the map). "✓ Done" closes the edit buttons.
+- When you start right at a stop, or end right at one, the map shows one
+  marker there instead of two on top of each other.
+
+Fixed
+- A ride could be drawn away from its stops when LTA's route shape for one
+  of the buses is out of date (e.g. bus 65 near St. Hilda's Sec Sch). The
+  map now draws the bus whose shape fits the stops best, and joins the line
+  neatly to the stop markers.
+- Map labels no longer try to show emoji the map font can't draw.
+
+Files changed: index.html, sw.js (version 5.8), README.md, CHANGELOG.txt
+Worker: no change (v2.8)

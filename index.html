@@ -245,6 +245,7 @@
   .jstep { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(127,127,127,.15); }
   .jstep.tap { cursor: pointer; }
   .jstep.editing { background: rgba(61,90,254,.07); border-radius: 10px; }
+  .jstep.focus { background: rgba(37,99,235,.10); border-radius: 10px; box-shadow: inset 3px 0 0 #2563eb; }
   .jstep.sm { padding: 4px 0; }
   .jdot { flex: none; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 13px; }
   .jdot.sm { width: 22px; height: 22px; font-size: 11px; }
@@ -429,7 +430,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.7.1', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.8', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -916,20 +917,20 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
   // 1) facts about each piece
   const info = buildings.map(bd => {
     const box = ringBox(bd.ring), c = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-    let food = 0, shop = 0, mall = false, school = 0;
+    let food = 0, shop = 0, mall = false, school = 0, schoolName = '';
     for (let gx = Math.floor(box[0] / cell); gx <= Math.floor(box[2] / cell); gx++)
       for (let gy = Math.floor(box[1] / cell); gy <= Math.floor(box[3] / cell); gy++)
         for (const q of grid.get(gx + ',' + gy) || []) {
           if (q.x < box[0] || q.x > box[2] || q.y < box[1] || q.y > box[3] || !inRing([q.x, q.y], bd.ring)) continue;
-          if (SCHOOL_CLASSES.has(q.cls) || SCHOOL_CLASSES.has(q.sub)) school++;
+          if (SCHOOL_CLASSES.has(q.cls) || SCHOOL_CLASSES.has(q.sub)) { school++; if (q.name && !schoolName) schoolName = q.name; }
           else if (FOOD_CLASSES.has(q.cls) || FOOD_CLASSES.has(q.sub)) food++;
           else if (SHOP_CLASSES.has(q.cls) || SHOP_CLASSES.has(q.sub)) { shop++; if (MALL_SUBS.has(q.sub) || MALL_SUBS.has(q.cls)) mall = true; }
         }
-    let lu = null, nearRes = false;
+    let lu = null, nearRes = false, schoolRing = null;
     for (const l of lus) {
       if (!rank[l.cls]) continue;
       const inBox = c[0] >= l.box[0] && c[0] <= l.box[2] && c[1] >= l.box[1] && c[1] <= l.box[3];
-      if (inBox && inRing(c, l.ring)) { if (!lu || rank[l.cls] > rank[lu]) lu = l.cls; }
+      if (inBox && inRing(c, l.ring)) { if (!lu || rank[l.cls] > rank[lu]) lu = l.cls; if (isSchoolLu(l.cls) && !schoolRing) schoolRing = l.ring; }
       else if (l.cls === 'residential' && !nearRes && c[0] >= l.box[0] - 40 && c[0] <= l.box[2] + 40 && c[1] >= l.box[1] - 40 && c[1] <= l.box[3] + 40)
         nearRes = ringDist(c, l.ring) <= 40;                    // residential area just short of the block
     }
@@ -939,7 +940,7 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
       for (let gy = Math.floor((c[1] - 150) / cell); gy <= Math.floor((c[1] + 150) / cell); gy++)
         for (const q of grid.get(gx + ',' + gy) || [])
           if (SCHOOL_CLASSES.has(q.cls) || SCHOOL_CLASSES.has(q.sub)) schoolDist = Math.min(schoolDist, Math.hypot(q.x - c[0], q.y - c[1]));
-    return { box, c, food, shop, mall, school, lu, nearRes, schoolDist };
+    return { box, c, food, shop, mall, school, schoolName, lu, nearRes, schoolDist, schoolRing };
   });
   // grass / field / park areas that contain a school marker = school grounds
   const schoolPois = pois.filter(q => SCHOOL_CLASSES.has(q.cls) || SCHOOL_CLASSES.has(q.sub));
@@ -967,8 +968,8 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
   });
   const cx = new Map();
   info.forEach((f, i) => {
-    const r = find(i), t = cx.get(r) || cx.set(r, { food: 0, shop: 0, mall: false, school: 0, retail: false, schoolLu: false }).get(r);
-    t.food += f.food; t.shop += f.shop; t.school += f.school; t.mall = t.mall || f.mall;
+    const r = find(i), t = cx.get(r) || cx.set(r, { food: 0, shop: 0, mall: false, school: 0, schoolName: '', retail: false, schoolLu: false }).get(r);
+    t.food += f.food; t.shop += f.shop; t.school += f.school; t.mall = t.mall || f.mall; t.schoolName = t.schoolName || f.schoolName;
     t.retail = t.retail || f.lu === 'retail'; t.schoolLu = t.schoolLu || isSchoolLu(f.lu);
   });
 
@@ -983,8 +984,10 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
                  'inside: ' + f.food + ' food, ' + f.shop + ' shops' + (f.school ? ', school' : ''),
                  'school marker ' + (isFinite(f.schoolDist) ? Math.round(f.schoolDist) + ' m away' : 'none nearby') + (inGrounds ? ' (school grounds)' : '')].join(' · ');
     const out = (parts, rule) => { parts.why = why + ' → ' + rule; parts.src = rule; return parts; };
-    // only what the map shows IN this building (or a mapped mall/retail area) – nothing guessed from what's nearby.
-    // Official lists (HDB, MOE, URA via places.json) are applied afterwards and take priority.
+    // only what the map shows IN this building (or a mapped mall/retail area or school grounds) – nothing guessed from
+    // what's nearby. Official lists (HDB, MOE, URA via places.json) are applied afterwards and take priority.
+    if (f.school || t.school) { const r = out([{ b, h, cat: 'school' }], 'Map: school pin inside'); r.name = t.schoolName; r.ground = f.schoolRing; return r; }
+    if (f.schoolRing) { const r = out([{ b, h, cat: 'school' }], 'Map: inside school grounds'); r.ground = f.schoolRing; return r; }
     if (t.mall || t.retail || t.shop >= 3) return out([{ b, h, cat: 'shop' }], 'Map: shopping centre');
     if (f.food && f.food >= f.shop) return out([{ b, h, cat: 'food' }], 'Map: food outlets inside');
     if (f.shop) return out([{ b, h, cat: 'shop' }], 'Map: shops inside');
@@ -1354,10 +1357,12 @@ function themedBase(id) {
 function applyBldgPaint() {           // feature-state colours on the style's own building layers
   if (!BLDG.ready) return;
   const t = state.theme || 'afternoon', col = k => t === 'afternoon' ? BLDG_COLORS[k] : t === 'night' ? BLDG_NIGHT[k] : themeColor(BLDG_COLORS[k], t, 'ext');
+  const fade = state.mode === 'plan';                // a route plan is on screen: plain buildings so the route stands out
+  try { if (map.getLayer('bldg-color')) map.setPaintProperty('bldg-color', 'fill-extrusion-opacity', fade ? 0.3 : 0.95); } catch {}
   for (const l of BLDG.layers) {
     const base = themedBase(l.id);
     try {
-      map.setPaintProperty(l.id, 'fill-extrusion-color', BLDG.on && BLDG.useState
+      map.setPaintProperty(l.id, 'fill-extrusion-color', BLDG.on && BLDG.useState && !fade
         ? ['match', ['coalesce', ['feature-state', 'cat'], 'none'], 'food', col('food'), 'shop', col('shop'), 'commercial', col('commercial'), 'residential', col('residential'), 'school', col('school'), base]
         : base);
     } catch {}
@@ -1698,7 +1703,7 @@ function computeBldg() {
     if (!f.geometry || f.geometry.type !== 'Point') continue;
     const q = toXY(f.geometry.coordinates), k = Math.round(q[0]) + ',' + Math.round(q[1]) + ',' + f.properties.class + ',' + (f.properties.name || '');
     if (poiSeen.has(k)) continue; poiSeen.add(k);
-    pois.push({ x: q[0], y: q[1], cls: f.properties.class, sub: f.properties.subclass });
+    pois.push({ x: q[0], y: q[1], cls: f.properties.class, sub: f.properties.subclass, name: f.properties['name:en'] || f.properties.name || '' });
   }
   const grounds = [];
   for (const sl of ['landcover', 'park', 'landuse']) for (const f of tileFeatures(sl)) for (const r of outerRings(f.geometry)) grounds.push({ ring: r.map(toXY) });
@@ -1747,6 +1752,22 @@ function computeBldg() {
     if (i == null) continue;
     (BLDG.info.addr[i] ||= new Set()).add(String(hn));
   }
+  // a school building keeps only the school's own address: another address found inside it (a CC, a kindergarten next door)
+  // goes to the nearest other building within 60 m that has no address of its own – or is left off
+  const isSchoolAddr = a => (a.p && PLACES.schools.has(a.p)) || (a.n && a.n !== 'NIL' && SCHOOL_NAME.test(a.n.toUpperCase()));
+  const moved = [];
+  Object.keys(BLDG.info.om).forEach(k => {
+    const i = +k, om = BLDG.info.om[k];
+    if (!om || om.length < 2 || !om.some(isSchoolAddr)) return;
+    const keep = om.filter(isSchoolAddr); moved.push(...om.filter(a => !isSchoolAddr(a)).map(a => [a, i])); BLDG.info.om[i] = keep;
+  });
+  for (const [a, from] of moved) {
+    const q = toXY([a.lng, a.lat]); let i = null, bd = 60;
+    for (let gx = Math.floor((q[0] - 60) / cell2); gx <= Math.floor((q[0] + 60) / cell2); gx++)
+      for (let gy = Math.floor((q[1] - 60) / cell2); gy <= Math.floor((q[1] + 60) / cell2); gy++)
+        for (const j of bgrid.get(gx + ',' + gy) || []) { if (j === from || BLDG.info.om[j] || list[j].outline) continue; const d = ringDist(q, list[j].xy); if (d < bd) { bd = d; i = j; } }
+    if (i != null) BLDG.info.om[i] = [a];
+  }
   // pieces of one cluster share addresses and colours: the piece with an address (else the biggest) leads
   const members = new Map();
   list.forEach((p, i) => { if (!p.outline && parts[i].length) (members.get(p.cl) || members.set(p.cl, []).get(p.cl)).push(i); });
@@ -1760,6 +1781,15 @@ function computeBldg() {
     shared.why = parts[lead].why;
     for (const j of ms) { parts[j] = shared; list[j].lead = j === lead; if (om.length) BLDG.info.om[j] = om; if (ad.size) BLDG.info.addr[j] = ad; }
   }
+  // school grounds on the map: an official MOE address point inside the same grounds names the school
+  const moePts = omPts.filter(isSchoolAddr).map(a => ({ a, q: toXY([a.lng, a.lat]) }));
+  const named = new Set();
+  list.forEach((_, i) => {
+    const ps = parts[i]; if (!ps || !ps.ground || named.has(ps) || BLDG.info.om[i]) return; named.add(ps);
+    const m = moePts.find(x => inRing(x.q, ps.ground)); if (!m) return;
+    const nm = PLACES.schools.get(m.a.p) || m.a.n;
+    ps.src = (PLACES.schools.has(m.a.p) ? 'MOE school: ' : 'OneMap name: ') + titleCase(nm) + ' (same school grounds)'; ps.name = titleCase(nm);
+  });
   // official lists (HDB / MOE / URA / OneMap names) decide; homes keep a mapped shop/food band at the bottom
   const done = new Set();
   list.forEach((_, i) => {
@@ -1769,6 +1799,7 @@ function computeBldg() {
     let after;
     if (use.homes) { after = hdbParts(before); after.src = use.src; }
     else { after = [{ b, h, cat: use.cat }]; after.why = (before.why || '') + ' · ' + use.src; after.src = use.src; }
+    if (use.cat === 'school') { const a = om.find(isSchoolAddr); if (a) after.name = titleCase(PLACES.schools.get(a.p) || a.n); }
     list.forEach((_, j) => { if (parts[j] === before) parts[j] = after; });
     done.add(after);
   });
@@ -1812,22 +1843,25 @@ function computeBldg() {
   map.getSource('bldg-color').setData({ type: 'FeatureCollection', features: feats });
 
   // ---- building numbers, placed in the middle of each building (OneMap first, else the map's own number)
-  const night = state.theme === 'night', labels = [];
+  const night = state.theme === 'night', labels = [], schoolLbl = new Map();   // a school's name once, on its largest building
   list.forEach((p, i) => {
     if (p.outline || !parts[i].length || !p.lead) return;
     const om = BLDG.info.om[i], ad = BLDG.info.addr[i];
-    const nums = om ? [...new Set(om.map(a => a.b))] : ad ? [...ad] : null;
+    const cat = body(parts[i]), sname = cat === 'school' ? parts[i].name : '';
+    const nums = sname ? [sname] : om ? [...new Set(om.map(a => a.b))] : ad ? [...ad] : null;
     if (!nums) return;
-    const cat = body(parts[i]);
     let c = ringCentroid(p.xy);
     if (!inRing(c, p.xy) && om && om.length) c = toXY([om[0].lng, om[0].lat]);   // U/L shapes: use the address point
     const dark = { residential: '#0d2c6c', food: '#9b1c1c', shop: '#9a4b00', commercial: '#4c1d95', school: '#9d174d', other: '#374151' }[cat] || '#374151';
     const lightTxt = { residential: '#bfdbfe', food: '#fecaca', shop: '#fed7aa', commercial: '#ddd6fe', school: '#fbcfe8', other: '#e5e7eb' }[cat] || '#e5e7eb';
-    const txt = nums.slice(0, 3).join(' / ');
-    labels.push({ type: 'Feature', geometry: { type: 'Point', coordinates: toLL(c) }, properties: {
+    const txt = sname || nums.slice(0, 3).join(' / ');
+    const target = sname ? [] : labels;
+    target.push({ type: 'Feature', geometry: { type: 'Point', coordinates: toLL(c) }, properties: {
       text: cat === 'residential' ? 'Blk ' + txt : txt, pc: om ? [...new Set(om.map(a => a.p).filter(x => x && x !== 'NIL'))].slice(0, 2).join(' / ') : '', cat, prio: cat === 'residential' ? 0 : 1, res: cat === 'residential' ? 1 : 0,
       tc: night ? lightTxt : dark, halo: night ? '#0b1220' : '#ffffff' } });
+    if (sname) { const best = schoolLbl.get(sname); if (!best || p.area > best.area) schoolLbl.set(sname, { area: p.area, f: target[0] }); }
   });
+  for (const v of schoolLbl.values()) labels.push(v.f);
   map.getSource('bldg-labels').setData({ type: 'FeatureCollection', features: labels });
   BLDG.info.addrCount = hnSeen.size;
   BLDG.info.omCount = omSeen.size;
@@ -3030,8 +3064,11 @@ function frame(ts) {
 function enterMode(m, chip) {
   if (state.mode === 'onboard' && m !== 'onboard') stopTrip();
   if (state.mode === 'train' && m !== 'train') stopTrain();
+  const was = state.mode;
   state.mode = m;
   if (typeof closeStopCard === 'function') closeStopCard();
+  for (const id of ['buses', 'bus-ring', 'bus-dot', 'bus-label']) setLayerVisible(id, m !== 'plan');   // live buses hidden while looking at a route plan
+  if ((was === 'plan') !== (m === 'plan') && typeof applyBldgPaint === 'function') applyBldgPaint();   // building colours fade while planning
   clearInterval(state.sheetTimer); state.sheetStop = null;
   map.getSource('sel-stop') && map.getSource('sel-stop').setData(emptyFC());
   setTopMode(chip);
@@ -4330,7 +4367,7 @@ const PLAN = { net: null, from: null, to: null, pref: store.get('jpPref') || 'fa
                rail: store.get('jpRail') !== '0',          // 🚇 MRT / LRT in routes (off = buses only)
                alerts: null, alertsT: 0, useDisrupted: false,
                results: null, sel: null, live: {}, pick: null, sugT: null, sugSeq: 0, editLeg: null };
-const LEG_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea'];
+const LEG_COLORS = ['#2563eb', '#c026d3', '#ea3a0c', '#0d9488'];   // v5.8: blue, magenta, orange-red, teal (trains keep their line colour)
 function jpNet() {
   if (!PLAN.net) {
     PLAN.net = jpBuild(state.services, state.stops, RAIL);
@@ -4550,80 +4587,163 @@ function livePills(code, no) {
 }
 
 // ---------- map: draw a journey ----------
+// v5.8: arrows on every ride, white-outlined leg colours, numbered "Board" circles, hollow "Get off"
+// circles, grey dashed walks with 🚶 distance tags, tap a step to zoom to it
+function jrImages() {
+  if (!map.hasImage('jr-arrow')) {                     // white chevron, pointing along the line
+    const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+    g.strokeStyle = 'rgba(15,23,42,.35)'; g.lineWidth = 7; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(11, 8); g.lineTo(21, 16); g.lineTo(11, 24); g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke();
+    map.addImage('jr-arrow', g.getImageData(0, 0, 32, 32), { pixelRatio: 2 });
+  }
+}
+function jrTagImg(text) {                              // a white pill "🚶 170 m" (emoji drawn by the phone's own font)
+  const id = 'jrt:' + text; if (map.hasImage(id)) return id;
+  const R = 2, fs = 12 * R, c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = '700 ' + fs + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  g.font = font; const w = Math.ceil(g.measureText(text).width) + 16 * R, hh = 22 * R;
+  c.width = w; c.height = hh; g.font = font;
+  g.fillStyle = '#ffffff'; g.strokeStyle = '#475569'; g.lineWidth = 1.5 * R;
+  const r = hh / 2 - R; g.beginPath(); g.moveTo(r + R, R); g.arcTo(w - R, R, w - R, hh - R, r); g.arcTo(w - R, hh - R, R, hh - R, r); g.arcTo(R, hh - R, R, R, r); g.arcTo(R, R, w - R, R, r); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#1e293b'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, hh / 2 + R);
+  map.addImage(id, g.getImageData(0, 0, w, hh), { pixelRatio: R });
+  return id;
+}
 function jrEnsure() {
+  jrImages();
   if (map.getSource('jr-line')) return;
   map.addSource('jr-line', { type: 'geojson', data: emptyFC() });
   map.addSource('jr-pts', { type: 'geojson', data: emptyFC() });
+  map.addSource('jr-tags', { type: 'geojson', data: emptyFC() });
   const before = map.getLayer('route-casing') ? 'route-casing' : undefined;
-  map.addLayer({ id: 'jr-casing', type: 'line', source: 'jr-line', filter: ['==', ['get', 'kind'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 5, 17, 12], 'line-opacity': ['get', 'op'] } }, before);
-  map.addLayer({ id: 'jr-bus', type: 'line', source: 'jr-line', filter: ['==', ['get', 'kind'], 'bus'], layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3, 17, 8], 'line-opacity': ['get', 'op'] } }, before);
-  // (train legs use the same layer, in their line colour)
-  map.addLayer({ id: 'jr-walk', type: 'line', source: 'jr-line', filter: ['==', ['get', 'kind'], 'walk'], layout: { 'line-cap': 'round' },
-    paint: { 'line-color': '#475569', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 17, 5], 'line-dasharray': [0.1, 2] } }, before);
+  const isRide = ['==', ['get', 'kind'], 'bus'], isWalk = ['==', ['get', 'kind'], 'walk'];
+  map.addLayer({ id: 'jr-walk-casing', type: 'line', source: 'jr-line', filter: isWalk, layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.85, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 17, 9] } }, before);
+  map.addLayer({ id: 'jr-walk', type: 'line', source: 'jr-line', filter: isWalk, layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: { 'line-color': '#475569', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 17, 5], 'line-dasharray': [1.6, 1.2] } }, before);
+  map.addLayer({ id: 'jr-casing', type: 'line', source: 'jr-line', filter: isRide, layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 17, 15], 'line-opacity': ['get', 'op'] } }, before);
+  map.addLayer({ id: 'jr-bus', type: 'line', source: 'jr-line', filter: isRide, layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 17, 10], 'line-opacity': ['get', 'op'] } }, before);
+  // (train legs use the same layers, in their line colour)
+  map.addLayer({ id: 'jr-arrow', type: 'symbol', source: 'jr-line', filter: ['all', isRide, ['>=', ['get', 'op'], 1]],
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 11, 60, 17, 110], 'icon-image': 'jr-arrow',
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 17, 1.05], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-keep-upright': false } }, before);
   map.addSource('jr-pick', { type: 'geojson', data: emptyFC() });
   map.addLayer({ id: 'jr-pick-c', type: 'circle', source: 'jr-pick',
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 6, 17, 11], 'circle-color': '#7c3aed', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
   map.addLayer({ id: 'jr-pick-l', type: 'symbol', source: 'jr-pick',
     layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 11.5, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-max-width': 12 },
     paint: { 'text-color': '#5b21b6', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+  const K = ['get', 'k'];
   map.addLayer({ id: 'jr-pts', type: 'circle', source: 'jr-pts',
-    paint: { 'circle-radius': ['case', ['has', 'small'], ['interpolate', ['linear'], ['zoom'], 11, 3, 17, 6], ['interpolate', ['linear'], ['zoom'], 11, 7, 17, 12]],
-             'circle-color': ['case', ['has', 'small'], '#ffffff', ['get', 'c']], 'circle-stroke-color': ['case', ['has', 'small'], ['get', 'c'], '#ffffff'], 'circle-stroke-width': 2.5 } });
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'],
+                                11, ['case', ['has', 'small'], 3, ['==', K, 'board'], 10, ['==', K, 'off'], 6, 8],
+                                17, ['case', ['has', 'small'], 6, ['==', K, 'board'], 16, ['==', K, 'off'], 10, 13]],
+             'circle-color': ['case', ['any', ['has', 'small'], ['==', K, 'off']], '#ffffff', ['get', 'c']],
+             'circle-stroke-color': ['case', ['any', ['has', 'small'], ['==', K, 'off']], ['get', 'c'], '#ffffff'],
+             'circle-stroke-width': ['case', ['==', K, 'off'], 4, ['==', K, 'board'], 3, 2.5] } });
   map.addLayer({ id: 'jr-lbl', type: 'symbol', source: 'jr-pts',
-    layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true },
+    layout: { 'text-field': ['get', 't'], 'text-font': ['Noto Sans Bold'], 'text-size': ['case', ['==', K, 'board'], 15, 12], 'text-allow-overlap': true, 'text-ignore-placement': true },
     paint: { 'text-color': '#fff' } });
+  map.addLayer({ id: 'jr-tag', type: 'symbol', source: 'jr-tags',
+    layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom', 'icon-offset': [0, -4], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    paint: { 'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15, ['-', 1, ['get', 'short']], 15.8, 1] } });   // short walks: tag shows once zoomed in, so it never covers the stop markers
   map.addLayer({ id: 'jr-name', type: 'symbol', source: 'jr-pts', filter: ['has', 'n'],
-    layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': 12, 'text-offset': [0, 1.6], 'text-anchor': 'top', 'text-optional': true },
-    paint: { 'text-color': ['get', 'c'], 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+    layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['case', ['==', K, 'off'], 12, 12.5], 'text-max-width': 14,
+      'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.35, 'text-justify': 'auto', 'text-optional': true,
+      'symbol-sort-key': ['case', ['==', K, 'board'], 1, ['==', K, 'off'], 2, 0] },
+    paint: { 'text-color': ['get', 'c'], 'text-halo-color': '#fff', 'text-halo-width': 2.2 } });
 }
-function jrClear() { if (map.getSource('jr-line')) { map.getSource('jr-line').setData(emptyFC()); map.getSource('jr-pts').setData(emptyFC()); } }
+function jrClear() { if (map.getSource('jr-line')) { for (const id of ['jr-line', 'jr-pts', 'jr-tags']) map.getSource(id) && map.getSource(id).setData(emptyFC()); } PLAN.jrB = null; }
+function isCrossing(a, b) {                     // two bus stops facing each other across the road
+  if (!a || !b || isStn(a) || isStn(b)) return false;
+  const na = stopName(a).replace(/^Opp\.? /i, ''), nb = stopName(b).replace(/^Opp\.? /i, '');
+  return (na === nb && stopName(a) !== stopName(b)) || (a.slice(0, 4) === b.slice(0, 4) && (+a[4] + +b[4]) === 10);
+}
 function drawJourney(J, fit) {
   jrEnsure();
-  const lines = [], pts = [], b = new maplibregl.LngLatBounds();
-  const add = ll => { if (ll) b.extend(ll); };
-  let prev = J.from && J.from.ll;
-  if (prev) { pts.push(ptF(prev, '#0f172a', 'A', placeName(J.from))); add(prev); }
+  const ev = jpEval(J);
+  const lines = [], pts = [], tags = [], all = new maplibregl.LngLatBounds();
+  const parts = { A: [], B: [], legs: J.legs.map(() => []), walks: J.legs.map(() => []) };   // what each step zooms to
+  const walk = (a, b, m, extra, slot) => {
+    if (!a || !b || distM(a, b) <= 8) return;
+    lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [a, b] }, properties: { kind: 'walk', c: '#475569', op: 1 } });
+    slot.push(a, b);
+    if (m >= 25) tags.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: { img: jrTagImg('🚶 ' + fmtDist(m) + (extra || '')), short: m < 150 ? 1 : 0 } });
+  };
+  let prev = J.from && J.from.ll, prevCode = null;
+  const b0 = J.legs[0] && stopLL(J.legs[0].board);
+  if (prev) { if (!(b0 && distM(prev, b0) < 15)) pts.push(ptF(prev, '#0f172a', 'A', placeName(J.from), 'end')); parts.A.push(prev); }   // starting right at the stop: the "Board 1" marker is the start
   J.legs.forEach((leg, i) => {
-    const c = legColour(leg, i), bll = stopLL(leg.board);
-    const walkStart = i === 0 ? prev : stopLL(leg.walkFrom || prev && null) || prev;
+    const c = legColour(leg, i), bll = stopLL(leg.board), tr = legTrain(leg), slot = parts.legs[i];
+    const walkStart = i === 0 ? prev : stopLL(leg.walkFrom) || prev;
+    const fromCode = i === 0 ? J.from && J.from.code : leg.walkFrom || prevCode;
     const wEnd = isStn(leg.board) && walkStart ? (nearestExit(leg.board, walkStart) || { ll: bll }).ll : bll;
-    if (walkStart && distM(walkStart, wEnd) > 8) lines.push(lineF([walkStart, wEnd], 'walk'));
-    onOpts(leg).forEach((o, k) => {
+    walk(walkStart, wEnd, ev.legs[i] ? ev.legs[i].walk : 0, isCrossing(fromCode, leg.board) ? ' cross' : '', i === 0 ? parts.A : parts.walks[i]);
+    if (i === 0 && walkStart) parts.A.push(bll);
+    // each bus / line on this leg; the one whose map shape fits the stops best is drawn bold
+    // (a few LTA route shapes are out of date – a bad fit would draw the ride away from the stops)
+    const rides = [];
+    onOpts(leg).forEach(o => {
+      let coords = null;
       if (isTrainNo(o.no)) {                          // train: straight hops between the stations
         const RR = jpRouteOf(o.no, o.dir), p = RR && jpLegPos(RR, leg.board, o.alight); if (!p) return;
-        const coords = RR.st.slice(p.bi, p.ai + 1).map(si => stopLL(jpCode(si)));
-        lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { kind: 'bus', c: RAIL.ln[o.no].c, op: k === 0 ? 1 : 0.55 } });
-        coords.forEach(add);
-        coords.slice(1, -1).forEach(ll => pts.push({ type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: { c: RAIL.ln[o.no].c, t: '', small: 1 } }));
-        if (k === 0) pts.push(ptF(stopLL(o.alight), c, '', null));
-        return;
+        coords = RR.st.slice(p.bi, p.ai + 1).map(si => stopLL(jpCode(si)));
+      } else {
+        const R = getRoute(o.no, o.dir), bi = R.codes.indexOf(leg.board);
+        let ai = -1; for (let q = bi + 1; q < R.codes.length; q++) if (R.codes[q] === o.alight) { ai = q; break; }
+        if (bi < 0 || ai < 0) return;
+        coords = sliceLL(R, R.stopCh[bi], R.stopCh[ai]);
       }
-      const R = getRoute(o.no, o.dir), bi = R.codes.indexOf(leg.board);
-      let ai = -1; for (let q = bi + 1; q < R.codes.length; q++) if (R.codes[q] === o.alight) { ai = q; break; }
-      if (bi < 0 || ai < 0) return;
-      const coords = sliceLL(R, R.stopCh[bi], R.stopCh[ai]);
-      lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { kind: 'bus', c, op: k === 0 ? 1 : 0.55 } });
-      coords.forEach(add);
-      if (k === 0 || o.alight !== onOpts(leg)[0].alight) pts.push(ptF(stopLL(o.alight), c, '', null));
+      if (!coords || coords.length < 2) return;
+      const err = distM(coords[0], bll) + distM(coords[coords.length - 1], stopLL(o.alight));
+      rides.push({ o, coords, err });
     });
-    pts.push(ptF(bll, c, String(i + 1), legText(leg) + ' · ' + stopName(leg.board)));
+    const al0 = (onOpts(leg)[0] || leg.opts[0]).alight;
+    rides.sort((x, y) => (x.o.alight !== al0) - (y.o.alight !== al0) || x.err - y.err);
+    rides.forEach((r, k) => {
+      const o = r.o, col = isTrainNo(o.no) ? RAIL.ln[o.no].c : c;
+      let coords = r.coords;
+      if (r.err > 120) { if (k > 0) return; coords = [bll, stopLL(o.alight)]; }       // no good shape at all: a straight line stop to stop
+      else coords = [bll, ...coords, stopLL(o.alight)].filter((ll, q, A) => q === 0 || distM(ll, A[q - 1]) > 2);   // join neatly to the stop markers
+      lines.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: { kind: 'bus', c: col, op: k === 0 ? 1 : 0.5 } });
+      if (k === 0) { slot.push(...coords); if (isTrainNo(o.no)) coords.slice(1, -1).forEach(ll => pts.push({ type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: { c: col, t: '', small: 1 } })); }
+      if (k > 0 && o.alight !== al0) pts.push(ptF(stopLL(o.alight), c, '', null, 'off'));   // other buses that stop elsewhere: small unlabeled ring
+    });
     const al = (onOpts(leg)[0] || leg.opts[0]).alight;
-    prev = stopLL(al);
+    pts.push(ptF(bll, c, String(i + 1), (tr ? 'Take ' : 'Board ') + legNames(leg, '/') + ' · ' + stopName(leg.board), 'board'));
+    pts.push(ptF(stopLL(al), c, '', 'Get off · ' + stopName(al), 'off'));
+    prev = stopLL(al); prevCode = al;
     const nextLeg = J.legs[i + 1], toward = nextLeg ? stopLL(nextLeg.walkFrom || nextLeg.board) : J.to && J.to.ll;
     if (isStn(al) && toward && !(nextLeg && isStn(nextLeg.board) && (nextLeg.walkFrom || nextLeg.board) === al)) { const e = nearestExit(al, toward); if (e) prev = e.ll; }
+    if ((nextLeg && nextLeg.board === al) || (!nextLeg && J.to && J.to.ll && distM(stopLL(al), J.to.ll) < 15)) pts.pop();   // change at the same stop, or the stop is the end: one marker says it all
   });
-  if (J.to && J.to.ll && distM(prev, J.to.ll) > 8) { lines.push(lineF([prev, J.to.ll], 'walk')); }
-  if (J.to && J.to.ll) { pts.push(ptF(J.to.ll, '#dc2626', 'B', placeName(J.to))); add(J.to.ll); }
+  if (J.to && J.to.ll) { walk(prev, J.to.ll, ev.egressM, '', parts.B); parts.B.push(prev); pts.push(ptF(J.to.ll, '#dc2626', 'B', placeName(J.to), 'end')); parts.B.push(J.to.ll); }
+  // board markers draw last so they sit on top of a get-off ring at the same spot
+  pts.sort((x, y) => (x.properties.k === 'board') - (y.properties.k === 'board'));
   map.getSource('jr-line').setData({ type: 'FeatureCollection', features: lines });
   map.getSource('jr-pts').setData({ type: 'FeatureCollection', features: pts });
-  if (fit && !b.isEmpty()) {
-    const pb = Math.min(innerHeight * 0.6, $('panel').hidden ? 0 : $('panel').offsetHeight);
-    map.fitBounds(b, { padding: { top: 90, bottom: pb + 30, left: 40, right: 40 }, maxZoom: 16, pitch: 0, bearing: 0, duration: 800 });   // flat overview so nothing hides behind the panel
-  }
-  function lineF(c, kind) { return { type: 'Feature', geometry: { type: 'LineString', coordinates: c }, properties: { kind, c: '#475569', op: 1 } }; }
-  function ptF(ll, c, t, n) { const p = { c, t }; if (n) p.n = n; return { type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: p }; }
+  map.getSource('jr-tags').setData({ type: 'FeatureCollection', features: tags });
+  [parts.A, parts.B, ...parts.legs, ...parts.walks].forEach(a => a.forEach(ll => ll && all.extend(ll)));
+  PLAN.jrB = { all, parts };
+  if (fit && !all.isEmpty()) jrFit(all);
+  function ptF(ll, c, t, n, k) { const p = { c, t }; if (n) p.n = n; if (k) p.k = k; return { type: 'Feature', geometry: { type: 'Point', coordinates: ll }, properties: p }; }
+}
+function jrFit(b, maxZoom = 16) {                   // fit, keeping everything above the panel
+  const pb = Math.min(innerHeight * 0.6, $('panel').hidden ? 0 : $('panel').offsetHeight);
+  const top = 90, room = innerHeight - top - pb - 30;
+  map.fitBounds(b, { padding: { top, bottom: room < 120 ? Math.max(30, innerHeight - top - 150) : pb + 30, left: 60, right: 76 }, maxZoom, pitch: 0, bearing: 0, duration: 800 });   // right: clear of the round map buttons
+}
+// zoom the map to one part of the shown trip: 'all', 'A' (walk to the first stop), 'B' (last walk), a leg number, or 'w' + leg number (walk before that leg)
+function jrFocus(what) {
+  const X = PLAN.jrB; if (!X) return;
+  if (what === 'all') return jrFit(X.all);
+  const arr = what === 'A' ? X.parts.A : what === 'B' ? X.parts.B : String(what)[0] === 'w' ? X.parts.walks[+String(what).slice(1)] : X.parts.legs[what];
+  const b = new maplibregl.LngLatBounds(); (arr || []).forEach(ll => ll && b.extend(ll));
+  if (b.isEmpty()) return;
+  jrFit(b, 17.5);
 }
 
 // ---------- the Directions screen ----------
@@ -4835,10 +4955,60 @@ async function planSearch() {
     const idle = onOpts(leg).filter(o => JP.PEAK_ONLY(o.no) && PLAN.live[leg.board] && !peakRunning(o.no, leg.board));
     if (idle.length && idle.length < onOpts(leg).length) idle.forEach(o => o.off = true);
   }
-  PLAN.results = list;
+  PLAN.results = walkSwaps(list);
   renderPlanResults();
   await jpLoadLive(PLAN.results.map(J => J.legs[0].board));
   if (state.mode === 'plan' && panelState.key === 'plan-results') renderPlanResults(true);
+}
+// v5.8: a bus ride of only 1–2 stops is often slower than just walking on to the next bus.
+// If walking straight there costs no more than ~4 min extra, offer that version first (the bus version stays, just after it).
+function walkSwaps(list) {
+  const sig = J => J.legs.map(l => l.board + ':' + onOpts(l).map(o => o.no).sort().join('/')).join('>');
+  const seen = new Set(list.map(sig)), out = [];
+  for (const J of list) {
+    const ev = jpEval(J); let alt = null;
+    if (J.legs.length >= 2) J.legs.forEach((leg, i) => {
+      if (alt || legTrain(leg)) return;
+      const e = ev.legs[i]; if (!e || !e.stops || e.stops > 2) return;
+      const tries = [];
+      const legs = J.legs.filter((_, k) => k !== i).map(l => ({ ...l }));
+      if (legs[i]) legs[i].walkFrom = null;                 // walk on from wherever you are to the next bus
+      tries.push({ from: J.from, to: J.to, legs });
+      // better still: catch that next bus at any stop on its route that you can walk to directly
+      // (e.g. just cross the road instead of riding 1 stop and coming back the other way)
+      const nx = legs[i], here = i === 0 ? J.from && J.from.ll : onOpts(J.legs[i - 1])[0].alight;
+      if (nx && here && !legTrain(nx)) {
+        let best = null;
+        for (const o of onOpts(nx)) {
+          const R = jpRouteOf(o.no, o.dir), p = R && jpLegPos(R, nx.board, o.alight); if (!p) continue;
+          for (let q = 0; q < p.ai; q++) {                // any stop where that bus still takes you to the same get-off stop
+            const code = jpCode(R.st[q]), w = pWalk(here, code); if (w > 800) continue;
+            const sc = w / JP.WALK + R.cum[p.ai] - R.cum[q];
+            if (!best || sc < best.sc) best = { code, sc };
+          }
+        }
+        if (best) {
+          const opts = onOpts(nx).filter(o => { const R = jpRouteOf(o.no, o.dir); return R && jpLegPos(R, best.code, o.alight); }).map(o => ({ ...o }));
+          if (opts.length) { const l2 = legs.map(l => ({ ...l })); l2[i] = { board: best.code, walkFrom: null, opts }; tries.push({ from: J.from, to: J.to, legs: l2 }); }
+        }
+      }
+      const pick = tries.map(J2 => ({ J2, ev2: jpEval(J2) })).filter(x => x.ev2.ok).sort((x, y) => x.ev2.T - y.ev2.T)[0];
+      if (!pick) return;
+      const { J2, ev2 } = pick;
+      const w = i < J.legs.length - 1 ? ev2.legs[i].walk : ev2.egressM;
+      if (w > 800 || ev2.T > ev.T + 4) return;
+      J2.walkSwap = { w, stops: e.stops, nos: legNames(leg), orig: J };
+      alt = J2;
+    });
+    if (alt && !seen.has(sig(alt))) { seen.add(sig(alt)); out.push(alt); }
+    out.push(J);
+  }
+  return out;
+}
+function walkSwapTxt(J) {                   // worked out again each time, so it stays right once live bus times arrive
+  const x = J.walkSwap; if (!x) return '';
+  const dt = Math.round(jpEval(J).T - jpEval(x.orig).T);
+  return '🚶 Walk ' + fmtDist(x.w) + ' instead of ' + x.stops + (x.stops > 1 ? ' stops' : ' stop') + ' on bus ' + x.nos + ' · ' + (dt > 0 ? 'about ' + dt + ' min slower, one less change' : dt < 0 ? 'about ' + -dt + ' min faster' : 'about the same time, one less change');
 }
 // peak-only buses (City Direct 6xx, express …e): running = live arrival times at the boarding stop;
 // with no live data, assume weekday peak hours (6:00–9:30, 17:00–20:30)
@@ -4876,6 +5046,8 @@ function modeCount(J) {                     // "🚌 2 · 🚇 1"
 }
 const clock = mins => new Date(Date.now() + mins * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 function renderPlanResults(live) {
+  // live bus times can change the sums: a walk-instead version that is now over ~4 min slower is dropped
+  if (live && PLAN.results) PLAN.results = PLAN.results.filter(J => !J.walkSwap || !PLAN.results.includes(J.walkSwap.orig) || jpEval(J).T <= jpEval(J.walkSwap.orig).T + 4);
   const L = PLAN.results || [];
   const evs = L.map(jpEval);
   const order = L.map((J, i) => i);
@@ -4889,6 +5061,7 @@ function renderPlanResults(live) {
       h('div', { class: 'jtop' }, h('b', null, '≈ ' + Math.round(ev.T) + ' min'), h('span', { class: 'meta' }, 'arrive ≈ ' + clock(ev.T))),
       chainEl(J, ev),
       h('div', { class: 'meta' }, modeCount(J) + ' · walk ' + walkMins(ev.walkM) + ' min · from ' + stopName(J.legs[0].board)),
+      J.walkSwap ? h('div', { class: 'meta', style: 'color:#0f766e;white-space:normal' }, walkSwapTxt(J)) : null,
       liveTxt ? h('div', { class: 'meta' }, liveTxt) : null,
       peakNote(J));
   });
@@ -4923,7 +5096,10 @@ function openPlanDetail(J, keepEdit) {
   const b0 = J.legs[0].board, e0 = isStn(b0) && J.from && J.from.ll ? nearestExit(b0, J.from.ll) : null;
   const startTxt = J.from && J.from.code === b0 ? (isStn(b0) ? '🚇 Start at ' : '🚏 Start at ') + stopName(b0) + ' · ' + scode(b0)
     : '🚶 Walk ' + fmtDist(ev.legs[0].walk) + ' (≈' + walkMins(ev.legs[0].walk) + ' min) to ' + stopName(b0) + (e0 ? ', ' + exitTxt(e0) : ' · ' + b0);
-  steps.push(h('div', { class: 'jstep' }, h('span', { class: 'jdot', style: 'background:#0f172a' }, 'A'),
+  const focusOn = (el, what) => { document.querySelectorAll('.jstep.focus').forEach(x => x.classList.remove('focus')); el.classList.add('focus'); PLAN.focus = what; jrFocus(what); };
+  const zoomStep = (what, attrs, ...kids) => { const el = h('div', Object.assign({}, attrs, { class: attrs.class + ' tap' + (PLAN.focus === what ? ' focus' : ''), title: 'Tap to zoom the map here' }), ...kids); el.addEventListener('click', () => focusOn(el, what)); return el; };
+  if (!keepEdit) PLAN.focus = null;
+  steps.push(zoomStep('A', { class: 'jstep' }, h('span', { class: 'jdot', style: 'background:#0f172a' }, 'A'),
     h('div', null, h('b', null, placeName(J.from)), h('div', { class: 'meta' }, startTxt))));
   J.legs.forEach((leg, i) => {
     const c = legColour(leg, i), li = ev.legs[i], last = i === J.legs.length - 1, tr = legTrain(leg), o0 = onOpts(leg)[0] || leg.opts[0];
@@ -4934,7 +5110,7 @@ function openPlanDetail(J, keepEdit) {
       else if (isStn(prevA)) t = 'Leave by ' + exitTxt(nearestExit(prevA, stopLL(leg.board))) + ' · walk ' + fmtDist(li.walk) + ' to ' + stopName(leg.board) + ' (' + scode(leg.board) + ')';
       else if (isStn(leg.board)) t = 'Walk ' + fmtDist(li.walk) + ' to ' + stopName(leg.board) + ', ' + exitTxt(nearestExit(leg.board, stopLL(prevA)));
       else t = 'Walk ' + fmtDist(li.walk) + ' – cross to ' + stopName(leg.board) + ' (' + leg.board + ')';
-      steps.push(h('div', { class: 'jstep sm' }, h('span', { class: 'jdot sm', style: 'background:#94a3b8' }, ic), h('div', { class: 'meta' }, t)));
+      steps.push(zoomStep(ic === '🔁' ? i : 'w' + i, { class: 'jstep sm' }, h('span', { class: 'jdot sm', style: 'background:#94a3b8' }, ic), h('div', { class: 'meta' }, t)));
     }
     const multiAlight = new Set(onOpts(leg).map(o => o.alight)).size > 1;
     const optRows = leg.opts.map(o => {
@@ -4947,7 +5123,7 @@ function openPlanDetail(J, keepEdit) {
           livePills(leg.board, o.no)));
     });
     const editing = PLAN.editLeg === i;
-    steps.push(h('div', { class: 'jstep tap' + (editing ? ' editing' : ''), onclick: () => { PLAN.editLeg = editing ? null : i; openPlanDetail(J, true); } },
+    steps.push(zoomStep(i, { class: 'jstep' + (editing ? ' editing' : '') },
       h('span', { class: 'jdot', style: 'background:' + c }, String(i + 1)),
       h('div', { style: 'flex:1' },
         h('b', null, tr ? modeIcon(o0.no) + ' Train at ' + stopName(leg.board) + ' (' + stnCode(leg.board, o0.no) + ')' : '🚌 Board at ' + stopName(leg.board) + ' (' + leg.board + ')'),
@@ -4956,19 +5132,27 @@ function openPlanDetail(J, keepEdit) {
         editing ? h('div', { class: 'row', onclick: e => e.stopPropagation() },
           h('button', { class: 'pill', onclick: () => editSwap(J, i) }, tr ? '🔄 Other line / bus' : '🔄 Swap bus'),
           h('button', { class: 'pill', onclick: () => editAlight(J, i) }, '🏁 Get off elsewhere'),
-          tr ? null : h('button', { class: 'pill', onclick: () => editBoard(J, i) }, '🚏 Board elsewhere')) : h('div', { class: 'meta', style: 'font-style:italic' }, '✏️ Tap to edit this ' + (tr ? 'train' : 'bus')))));
+          tr ? null : h('button', { class: 'pill', onclick: () => editBoard(J, i) }, '🚏 Board elsewhere'),
+          h('button', { class: 'pill', onclick: () => { PLAN.editLeg = null; openPlanDetail(J, true); } }, '✓ Done')) :
+        h('div', { class: 'row', style: 'margin:4px 0 0' }, h('button', { class: 'pill sm', onclick: e => { e.stopPropagation(); PLAN.editLeg = i; openPlanDetail(J, true); } }, '✏️ Edit this ' + (tr ? 'train' : 'bus'))))));
   });
   const lastO = onOpts(J.legs[J.legs.length - 1])[0];
   const note = FAV.noteFor(fav, lastO.alight);
   const eB = isStn(lastO.alight) && J.to && J.to.ll && J.to.code !== lastO.alight ? nearestExit(lastO.alight, J.to.ll) : null;
-  steps.push(h('div', { class: 'jstep' }, h('span', { class: 'jdot', style: 'background:#dc2626' }, 'B'),
+  steps.push(zoomStep('B', { class: 'jstep' }, h('span', { class: 'jdot', style: 'background:#dc2626' }, 'B'),
     h('div', null, h('b', null, placeName(J.to)), favDetails(J.to) ? h('div', { class: 'meta' }, '🏷 ' + favDetails(J.to)) : null,
       J.to && J.to.code === lastO.alight ? h('div', { class: 'meta' }, (isStn(lastO.alight) ? '🚇 ' : '🚏 ') + 'You arrive here') :
       h('div', { class: 'meta' }, (eB ? 'Leave by ' + exitTxt(eB) + ' · ' : '') + '🚶 Walk ' + fmtDist(ev.egressM) + ' (≈' + walkMins(ev.egressM) + ' min) from ' + stopName(lastO.alight)),
       note ? h('div', { class: 'jnote' }, '📝 ' + note) : null)));
+  const head = panelHead('≈ ' + Math.round(ev.T) + ' min · arrive ≈ ' + clock(ev.T), null, null, async () => { await jpLoadLive(J.legs.map(l => l.board)); openPlanDetail(J, true); });
+  const whole = () => { document.querySelectorAll('.jstep.focus').forEach(x => x.classList.remove('focus')); PLAN.focus = null; jrFocus('all'); };
+  const h2 = head.querySelector('h2'); h2.style.cursor = 'pointer'; h2.title = 'Tap to see the whole trip'; h2.onclick = whole;
+  const chain = chainEl(J, ev); chain.style.cursor = 'pointer'; chain.onclick = whole;
   setPanelKeyed('plan-detail',
-    panelHead('≈ ' + Math.round(ev.T) + ' min · arrive ≈ ' + clock(ev.T), null, null, async () => { await jpLoadLive(J.legs.map(l => l.board)); openPlanDetail(J, true); }),
-    chainEl(J, ev),
+    head,
+    chain,
+    J.walkSwap ? h('div', { class: 'meta', style: 'color:#0f766e;white-space:normal' }, walkSwapTxt(J)) : null,
+    h('div', { class: 'meta', style: 'white-space:normal' }, '👆 Tap a step to zoom to it · tap the time for the whole trip'),
     !ev.ok ? h('div', { class: 'err' }, '⚠ Part of this route no longer runs this way. Tap the leg → Swap, or re-plan.') : null,
     J.legs.some(legTrain) ? alertBanner() : null,
     peakNote(J),
@@ -5102,7 +5286,7 @@ function saveRoute(J) {
       h('button', { class: 'pill', onclick: () => openPlanDetail(J, true) }, 'Cancel'),
       h('button', { class: 'pill primary', onclick: () => {
         const all = FAV.routes();
-        all.unshift({ id: 'r' + Date.now().toString(36), name: name.value.trim() || 'My route', icon, J: JSON.parse(JSON.stringify(J)) });
+        all.unshift({ id: 'r' + Date.now().toString(36), name: name.value.trim() || 'My route', icon, J: JSON.parse(JSON.stringify({ ...J, walkSwap: undefined })) });
         FAV.saveRoutes(all); toast(icon + ' Route saved'); openPlanDetail(J, true);
       } }, 'Save')));
 }
@@ -5158,7 +5342,7 @@ function favImport() {
 
 // ---------- start the journey: step by step, reusing waiting + on-board tracking ----------
 function startJourney(J) {
-  state.journey = { J: JSON.parse(JSON.stringify(J)), i: 0 };
+  state.journey = { J: JSON.parse(JSON.stringify({ ...J, walkSwap: undefined })), i: 0 };
   jStep();
 }
 function jLegCount() { return state.journey ? state.journey.J.legs.length : 0; }

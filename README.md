@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.3.1** and **Worker v2.8** (updated 1 Dec 2026). Your versions are shown at the bottom of ⚙ Settings.*
+📄 *This guide is for **App v5.8 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -101,7 +101,9 @@ Your ⭐ favourites always show first. If there's only one match, pressing **Go*
 
 **⭐ My stops:** tap the search box while it's empty to see your saved stops with the next times of your pinned buses (★), e.g. `★ 903 4 min · ★ 911 7 min`. One tap opens the stop.
 
-**Tip:** long-press any building on the map to see its name, block number, street and postal code.
+**‹ Results – going back:** after you open something from the search results (a bus, stop, station or address), tap **‹ Results** in the panel to see the same list again. Your phone's **Back** button (or a back swipe) does the same thing, one step at a time, so you won't leave the app by accident.
+
+**Tip:** long-press any building on the map to see its name, block number, street, postal code and what it's used for (see [Buildings](#9-map-extras--buildings-weather-birds-and-sounds)).
 
 ---
 
@@ -138,6 +140,8 @@ Tap **🧭** at the top. The planner has three tabs:
 
 **③ Routes** – up to 5 suggestions, best first.
 
+**🚶 Walk instead of a short ride:** if a route has a bus ride of only 1 or 2 stops, the app also checks whether you could simply walk to the next bus, for example by crossing the road and catching it on the other side instead of riding one stop and coming back. When walking takes no more than about 4 minutes longer, the walking version is shown first, marked in green, e.g. *"🚶 Walk 40 m instead of 1 stop on bus 65 / 129 – about 8 min faster"*. The bus version stays in the list too, just after it. If the walk turns out much slower once live bus times arrive, it's dropped.
+
 ### Reading a route
 
 Each route shows its parts in order:
@@ -172,11 +176,31 @@ Tap a route to see every step:
 - live times for the buses,
 - your own walking notes for the destination, if you've saved any (see [Favourites](#8-favourites-and-saved-routes)).
 
-**Change a suggested route.** Tap a bus or train step to edit it:
+### The route on the map
+
+When a route is shown, the map makes it easy to follow:
+
+| On the map | Meaning |
+|---|---|
+| Coloured line with white **›** arrows | A bus ride, in the direction the bus goes. Each bus has its own colour: 1st **blue**, 2nd **magenta**, 3rd **orange-red** (a 4th is teal). Trains use their MRT line colour |
+| Fainter line | Another bus in the same step that takes a slightly different way |
+| Big numbered circle ① ② ③ | **Board** here – with the label, e.g. *"Board 65/129 · St. Hilda's Sec Sch"* |
+| Hollow circle | **Get off** here – e.g. *"Get off · Opp Blk 945"*. If you change bus at the same stop, only the next ① ② ③ circle is shown |
+| Grey dashed line with a 🚶 tag | Walk, with the distance, e.g. *🚶 170 m*. **🚶 50 m cross** means cross the road to the stop opposite. Tags for very short walks appear when you zoom in |
+| **A** / **B** | Your start and your destination |
+
+While you look at a route plan, live buses are hidden and the building colours fade, so the route stands out. Live buses come back when you tap **▶ Start journey**.
+
+**Zoom to a step:** tap any step in the list (a walk, a bus, a train, A or B) to zoom the map to just that part. The step is highlighted. Tap the **time at the top** (or the coloured route bar) to see the whole trip again. Everything is kept above the panel, so nothing hides behind it.
+
+### Changing a route
+
+**Change a suggested route.** Tap **✏️ Edit this bus** (or train) under a step:
 - **☑ / ☐** – tick or untick a bus to keep only the ones you want,
 - **🔄 Swap bus / Other line** – take a different bus or line,
 - **🏁 Get off elsewhere** – choose a different stop or station. The rest is planned again from there,
-- **🚏 Board elsewhere** – choose a different stop.
+- **🚏 Board elsewhere** – choose a different stop,
+- **✓ Done** – close the edit buttons.
 
 Below the steps:
 - **➕ Go via a stop** – make the route pass through a stop or station you choose,
@@ -218,11 +242,24 @@ The train view shows:
 - every station on the way with an estimated time,
 - **🔔 "Get off at the next station"** – an alert with beep and vibration, and which exit to use.
 
-Underground there's usually no GPS, so the position is estimated from the time. If it's out, **tap the station you're at**, or use **◀ ▶**. When GPS works near a station, the app moves on by itself.
+Underground there's usually no GPS, so the app works out where you are in three ways:
+- **🧭 Motion sensor** – your phone feels the train stopping and starting, and the app counts the stations. It pauses the times while the train stands still between stations (**⏸ Train standing still**).
+- **📍 GPS** – whenever your phone gets even a rough fix near a station (for example above ground or at some stations), the app moves to that station by itself.
+- **⏱ Time** – otherwise it estimates from the time since you boarded.
+
+A small line under the next station tells you which one it's using. If the position is ever wrong, **tap the station you're at**, or use **◀ ▶**.
 
 When you arrive, tap **🏁 I'm at …** to see the station's exits and the buses next to them.
 
 If your trip needs a change of line, the app guides you through each line in turn.
+
+### Alerts when you're in another app
+
+Alerts can pop up as **phone notifications**, so you won't miss your stop while you're using another app or the screen is off.
+- The first time you start a trip, your phone asks to **allow notifications**. Tap **Allow**.
+- You get a notification as your bus or train approaches your stop, and when it's time to get off. Tap it to go back to the app.
+- Turn it on or off in ⚙ → **🔔 Stop alerts as notifications when I'm in another app**.
+- On iPhone, notifications only work in the installed app (see [Install the app](#2-install-the-app)), not in Safari.
 
 ### Following a planned journey
 
@@ -261,7 +298,19 @@ Export and import include your places, saved routes and pinned buses.
 All of these are in ⚙ Settings.
 
 - **Theme:** Auto (yellow in the morning, white in the day, dark at night), or choose one.
-- **Colour buildings by use:** zoom in close to see homes, shops, schools and offices in different colours, with block numbers and names. Hide the legend with ✕ and bring it back with 🎨.
+- **Colour buildings by use:** zoom in close to see what each building is used for, with block numbers and names. Hide the legend with ✕ and bring it back with 🎨.
+
+  | Colour | Meaning |
+  |---|---|
+  | 🔵 Residential | Homes – HDB blocks and private homes |
+  | 🟠 Shopping | Shops and malls |
+  | 🔴 Food | Hawker centres, food courts and restaurants |
+  | 🩷 School | Schools (each school's name is shown once, on its main building) |
+  | ⚪ Other / no info | Anything else, or no official information |
+
+  **Colours only come from official information – no guessing.** The app uses the HDB property list (which says if a block has homes, shops, a market or a hawker centre), the MOE school list, URA's list of private homes (from data.gov.sg, updated every month) and OneMap addresses, plus what the map itself shows (a school's grounds, a mall, shops inside). If none of these say what a building is, it stays grey (**Other / no info**), e.g. a bin centre or an electrical substation.
+
+  **Long-press a building** to see its address and **🎨 its colour and where that came from**, e.g. *"🎨 School · MOE school list"*. A school building shows only the school's own address.
 - **Weather animation:** live rain and clouds from the NEA 2-hour forecast. ⚡ Lightning flashes when lightning is detected nearby. **Preview** cycles through all the effects. You can also dim the weather or turn it off during a trip.
 - **Day and night effects** – birds on the rooftops when you zoom in to street level:
   - 🟡 **Orioles** and ⚫ **crows** in the daytime. They fly off when startled.
@@ -281,6 +330,9 @@ All of these are in ⚙ Settings.
 | "Live times not available" | You need an access code. Request one from zaniestp on GitHub (https://github.com/zaniestp), then enter it in ⚙ → Access code. If you already have one, check it's typed exactly right |
 | "📴 No signal" | The map and live times need the internet. Your favourites and saved routes still work |
 | No sound | Turn the media volume up. On iPhone, also switch off silent mode. During a trip, check the sound button shows 🔊, not 🔇 |
+| No notification for my stop | Check ⚙ → 🔔 Stop alerts as notifications is ticked, and that notifications are allowed for your browser or the app in the phone settings. On iPhone, use the installed app |
+| A building is grey | There's no official information about its use, so the app doesn't guess. Long-press it to see what's known |
+| Route on the map is hard to follow | Tap a step in the list to zoom to it. Tap the time at the top for the whole trip |
 | Location not found | Allow location for your browser (or the installed app) in the phone settings, then tap ◎ |
 | Train position wrong | Tap the station you're at in the train view |
 | A bus in a saved route has changed | Open the route and tap the leg marked ⚠ → Swap |
@@ -296,10 +348,11 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 
 - Bus arrivals and train alerts: LTA DataMall
 - Addresses and buildings: OneMap / SLA
+- Building use: HDB Property Information, MOE school list and URA dwelling units (data.gov.sg)
 - Weather and lightning: NEA (data.gov.sg)
 - Map: OpenFreeMap · © OpenStreetMap contributors
 - Bus routes: sgbusdata
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.3.1** and **Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.8 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
