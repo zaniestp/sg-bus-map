@@ -8,6 +8,78 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.10 – 4 Dec 2026  (App v5.10 · Worker v2.8)
+---------------------------------------------
+Directions: stops on the way, and stations in the stop picker
+
+New
+- Up to 3 stops on the way: "➕ Add a stop on the way" adds a 📍 V1 tab
+  (V2, V3) between Start and End. Example: Blk 32 Marsiling Drive →
+  📍 Novena MRT → Pek Kio Market.
+- For each stop on the way: how to travel on from it (Any / 🚌 Bus only /
+  🚇 MRT ok) and how long you stay (Straight on / 15 / 30 / 60 min / Until I
+  tap Continue). 🗑 removes it.
+- Each part is planned on its own (with its own bus/MRT choice), then the best
+  few of each part are joined into whole trips, best first. Times include
+  your stay.
+- Routes show a purple 📍V1 chip (⏸ when you stay) and a line listing the
+  stops on the way; the map shows a purple V1 marker; route details show a
+  V1 step with the walks either side (tap it to zoom there).
+- Journey: on reaching a stop on the way you get a "📍 Stop on the way"
+  screen – stay countdown with a reminder notification at the end, or wait
+  for ▶ Continue – then the next bus or train. Re-plan from here keeps the
+  stops on the way that are still ahead. Saved routes keep them too.
+- Stop picker ("Choose your stop"): MRT / LRT stations within ~800 m are
+  listed at the top and shown on the map as bigger dots in their line colour
+  (e.g. 🚇 Changi Airport MRT · CG2). Choosing one turns MRT on for the trip.
+
+Fixed
+- "🚏 Pick a stop on the map" listed stops around your phone's location
+  instead of where the map was showing (e.g. Marsiling stops while looking
+  at Changi). It now uses the map's view (for your start: around you, if
+  you're in view). New "🔄 Here" button on the picker bar lists the stops
+  and stations wherever you've moved the map.
+
+Changed
+- "➕ Go via a stop" in route details is now "➕ Add a stop on the way".
+
+Files changed: index.html, sw.js (version 5.10), README.md (Directions and
+journey sections), CHANGELOG.txt
+Worker: no change (v2.8)
+
+
+v5.9 – 4 Dec 2026  (App v5.9 · Worker v2.8)
+-------------------------------------------
+Places: tap a shop, eatery or bank icon for more info
+
+New
+- Tap any place icon on the map (e.g. McDonald's, UOB, FairPrice inside
+  Causeway Point): a card opens at once with the name, type and the
+  building it's in ("in Causeway Point · 1 Woodlands Square, Singapore
+  738099").
+- A moment later, extra details from OpenStreetMap, only when they are
+  listed there: opening hours with "Open now · closes 23:00" / "Closed now ·
+  opens 10:00", unit or level (#01-05), phone (tap to call), kind of food,
+  wheelchair access. Looked up only when you tap, straight from the phone
+  (free, no key, no Worker change); remembered for the day.
+- Buttons: 🌐 Website and 🔎 Google Maps open in the browser; 🧭 Go for
+  directions; ☆ Save to keep it with your saved places.
+- Building cards (tap or long-press) show "🛍 Inside: N places" when the map
+  has places inside: a list grouped into Food & drink, Banks & money, Shops,
+  Services, Library/culture and Other. Tap one to zoom to it and open its
+  card.
+- Bigger tap area around the tiny place icons.
+
+Notes
+- If OpenStreetMap is busy or you're offline, the card shows the basics and
+  "More details not available right now".
+- The "Inside" list has only places that are on the map, not every unit.
+
+Files changed: index.html, sw.js (version 5.9), README.md (new "Places"
+section), CHANGELOG.txt
+Worker: no change (v2.8)
+
+
 v5.8.1 – 4 Dec 2026  (App v5.8.1 · Worker v2.8)
 -------------------------------------------------
 Building colours: one postal code, one place

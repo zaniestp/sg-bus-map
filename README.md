@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.8.1 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.10 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -133,10 +133,18 @@ Tap **🧭** at the top. The planner has three tabs:
 
 **① Start** – where you're starting from:
 - 📍 My location, a favourite, a bus stop, an MRT station, or any address or building.
-- For an address, the app shows the map with nearby stops highlighted. **Tap the stop you want**, or pick **☰ List**, or let the app choose the best stop (**✨**).
+- For an address, the app shows the map with nearby stops **and MRT / LRT stations** highlighted (stations are the bigger dots in their line colour). **Tap the stop or station you want**, or pick **☰ List**, or let the app choose the best stop (**✨**).
+- **🚏 Pick a stop on the map** shows the stops and stations around where the map is showing (for your start: around you). Moved the map somewhere else, e.g. to Changi Airport? Tap **🔄 Here** on the bar at the bottom to list what's there.
 - You can change your mind at any time. Tap the tab again and choose something else.
 
 **② End** – where you're going. You choose it the same way.
+
+**📍 Stops on the way (up to 3)** – tap **➕ Add a stop on the way** to pass through somewhere first, e.g. *Blk 32 Marsiling Drive → 📍 Novena MRT → Pek Kio Market*. A **📍 V1** tab appears between Start and End (V2, V3 for more). Choose the place the same way: an address, bus stop or MRT station. For each stop on the way you can set:
+- **how you travel on from it:** **Any**, **🚌 Bus only** or **🚇 MRT ok**,
+- **how long you stay:** **Straight on**, **15 / 30 / 60 min**, or **Until I tap Continue**,
+- **🗑 Remove this stop**.
+
+Each part of the trip is planned on its own and then joined into whole trips. In the routes, a stop on the way shows as a purple **📍V1** chip (⏸ if you stay), and the time includes your stay. On the map it's a purple **V1** marker; in the route details it's a **V1** step with the walks either side.
 
 **③ Routes** – up to 5 suggestions, best first.
 
@@ -203,7 +211,7 @@ While you look at a route plan, live buses are hidden and the building colours f
 - **✓ Done** – close the edit buttons.
 
 Below the steps:
-- **➕ Go via a stop** – make the route pass through a stop or station you choose,
+- **➕ Add a stop on the way** – pass through a place you choose (see above),
 - **🚫 Avoid a bus / line** – plan again without it, for this trip or always,
 - **⭐ Save route** – keep this exact route,
 - **▶ Start journey** – step-by-step guidance (see below).
@@ -267,6 +275,7 @@ After **▶ Start journey** in Directions, the app takes you one step at a time:
 - **Bus step:** go to the stop, tap the bus you're waiting for, and it follows that bus and tells you when to get off.
 - **Train step:** tap **▶ I'm on the train** once you're on board.
 - It moves on to the next bus or train by itself.
+- **Stop on the way:** when you get off there, it tells you, then shows a **📍 Stop on the way** screen. If you set a stay time it counts down and reminds you (with a notification) when it's time to move on; **Until I tap Continue** waits for you. Tap **▶ Continue** to carry on with the next bus or train.
 - At the end, it shows the walk to your destination, with your walking note if you saved one.
 
 Lost or changed plans? Tap **🔄 Re-plan from here**.
@@ -311,6 +320,12 @@ All of these are in ⚙ Settings.
   **Colours only come from official information – no guessing.** The app uses the HDB property list (which says if a block has homes, shops, a market or a hawker centre), the MOE school list, URA's list of private homes (from data.gov.sg, updated every month) and OneMap addresses, plus what the map itself shows (a school's grounds, a mall, shops inside). If none of these say what a building is, it stays grey (**Other / no info**), e.g. a bin centre or an electrical substation.
 
   **Long-press a building** to see its address and **🎨 its colour and where that came from**, e.g. *"🎨 School · MOE school list"*. A school building shows only the school's own address.
+- **Places – shops, food, banks and more:** tap any small place icon on the map (e.g. McDonald's, UOB, FairPrice inside Causeway Point). A card shows its name, type and the building it's in, then a moment later any extra details from OpenStreetMap:
+  - 🕘 opening hours, with **Open now** / **Closed now** worked out for you
+  - 🏬 unit or level, 📞 phone (tap to call), 🍴 kind of food, ♿ wheelchair access
+
+  Buttons: **🌐 Website** (when there is one) and **🔎 Google Maps** (reviews and photos) open in your browser; **🧭 Go** gives directions; **☆ Save** keeps it with your saved places. Only details that OpenStreetMap actually has are shown – many small shops have just a name. Details are remembered for the day. If the lookup is busy you'll see *"More details not available right now"*.
+- **What's inside a building:** tap or long-press a building such as a mall. If the map shows places inside, the card has **🛍 Inside: 31 places** – tap it for a list grouped into Food & drink, Banks & money, Shops, Services and more. Tap a place to zoom to it and open its card.
 - **Weather animation:** live rain and clouds from the NEA 2-hour forecast. ⚡ Lightning flashes when lightning is detected nearby. **Preview** cycles through all the effects. You can also dim the weather or turn it off during a trip.
 - **Day and night effects** – birds on the rooftops when you zoom in to street level:
   - 🟡 **Orioles** and ⚫ **crows** in the daytime. They fly off when startled.
@@ -355,4 +370,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.8.1 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.10 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
