@@ -8,6 +8,44 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.14 – 5 Dec 2026  (App v5.14 · Worker v2.9)
+---------------------------------------------
+Business search
+
+New
+- Search for a business by name, e.g. "goodwill bird" – add a block number to
+  narrow it down: "goodwill bird 154". A "🏪 Businesses" list appears below
+  the other results:
+  - 📍 On the map: OpenStreetMap places (Photon search, free). Tap → fly
+    there and open the place card (hours, phone, website when listed).
+  - 🏢 Registered (ACRA): Singapore's official business register on
+    data.gov.sg ("Entities Registered with ACRA", Open Data Licence), live
+    businesses only. "✓ Blk 154" marks the ones at the block you typed (HDB
+    postal codes end in the block number). Tap → OneMap finds the postal
+    code, the map flies there, and a business card shows the type, the
+    registered address, registered since / UEN, and 🧭 Go, ☆ Save,
+    🔎 Google Maps (opens in the browser), 📋 Copy.
+- Not run for bus numbers or postal codes; waits until you pause typing;
+  results remembered while the app is open.
+
+Fixed
+- Place cards (v5.9) showed the word "null" when the place wasn't inside a
+  building.
+- Addresses: "Ang MO Kio" → "Ang Mo Kio".
+
+Worker v2.9
+- New /biz?q= route: searches the ACRA register on data.gov.sg with your
+  DATAGOV_KEY secret (Production key: 20 searches per 10 s), keeps live
+  businesses, cached 1 day. /health reports 2.9.
+
+Why not the Google Places API: it needs a billing account, and Google's
+terms don't allow its results on a non-Google map. The 🔎 Google Maps button
+links to Google instead (free).
+
+Files changed: index.html, sw.js (version 5.14), worker.js (v2.9),
+README.md (Searching), CHANGELOG.txt
+
+
 v5.13 – 4 Dec 2026  (App v5.13 · Worker v2.8)
 ---------------------------------------------
 On board: see the stops coming up

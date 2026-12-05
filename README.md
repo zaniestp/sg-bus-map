@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.12 · Worker v2.8** (updated 4 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.14 · Worker v2.9** (updated 5 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -100,6 +100,11 @@ Type in the search box at the top. Results appear as you type:
 Your ⭐ favourites always show first. If there's only one match, pressing **Go** opens it straight away, whether it's a bus, stop, station or road.
 
 **⭐ My stops:** tap the search box while it's empty to see your saved stops with the next times of your pinned buses (★), e.g. `★ 903 4 min · ★ 911 7 min`. One tap opens the stop.
+
+**🏪 Businesses:** type a shop or company name, e.g. *goodwill bird* – add the block number to narrow it down: *goodwill bird 154*. After a moment a **🏪 Businesses** list appears below the other results:
+- **📍 On the map** – places on OpenStreetMap. Tap one to fly there and open its place card (opening hours, phone, website when listed).
+- **🏢 Registered (ACRA)** – businesses registered with ACRA (Singapore's official business register, via data.gov.sg). Live businesses only. **✓ Blk 154** shows the ones at the block you typed. Tap one to fly to its registered address: the card shows the business type, **📮 Registered address (ACRA)**, registered since / UEN, and **🧭 Go**, **☆ Save**, **🔎 Google Maps** (reviews, photos, opening hours – opens in your browser) and **📋 Copy**.
+- Note: the ACRA address is where the business is *registered* – usually the shop, but some register at an office elsewhere.
 
 **‹ Results – going back:** after you open something from the search results (a bus, stop, station or address), tap **‹ Results** in the panel to see the same list again. Your phone's **Back** button (or a back swipe) does the same thing, one step at a time, so you won't leave the app by accident.
 
@@ -373,10 +378,11 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - Bus arrivals and train alerts: LTA DataMall
 - Addresses and buildings: OneMap / SLA
 - Building use: HDB Property Information, MOE school list and URA dwelling units (data.gov.sg)
+- Businesses: Entities Registered with ACRA (data.gov.sg, Open Data Licence) and OpenStreetMap (Photon search)
 - Weather and lightning: NEA (data.gov.sg)
 - Map: OpenFreeMap · © OpenStreetMap contributors
 - Bus routes: sgbusdata
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.12 · Worker v2.8**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.14 · Worker v2.9**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).

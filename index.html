@@ -451,7 +451,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.13', APP_DATE = '4 Dec 2026';
+const APP_VERSION = '5.14', APP_DATE = '4 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1463,7 +1463,7 @@ function pickBuilding(point, ground, near) {
 // ---------- address card: tap a building to see its full address ----------
 // "OG ALBERT COMPLEX" → "OG Albert Complex": keep acronyms and short brand names in capitals
 const KEEP_CAPS = new Set(['HDB', 'NTUC', 'ITE', 'SAFRA', 'CHIJ', 'MRT', 'LRT', 'YMCA', 'YWCA', 'NUS', 'NTU', 'SMU', 'SIM', 'SUTD', 'SUSS', 'IMM', 'JTC', 'MOE', 'ACS', 'SJI', 'CC', 'RC', 'CPF', 'IRAS', 'ICA', 'MOM', 'SGH', 'KKH', 'TTSH', 'NUH', 'CGH', 'KTPH', 'NHCS', 'NCC', 'PSA', 'SBS', 'SMRT', 'DBS', 'OCBC', 'UOB', 'POSB', 'SPH', 'NEX', 'JEM', 'AMK', 'TPY', 'PIE', 'CTE', 'AYE', 'BKE', 'KJE', 'SLE', 'TPE', 'ECP', 'KPE', 'MCE', 'II', 'III', 'IV']);
-const LOWER_2 = new Set(['ST', 'DR', 'RD', 'CL', 'PL', 'LK', 'PK', 'BT', 'OF', 'AT', 'ON', 'IN', 'BY', 'TO', 'NO', 'DE', 'LA', 'EL']);
+const LOWER_2 = new Set(['ST', 'DR', 'RD', 'CL', 'PL', 'LK', 'PK', 'BT', 'OF', 'AT', 'ON', 'IN', 'BY', 'TO', 'NO', 'DE', 'LA', 'EL', 'MO', 'SO', 'GO']);   // v5.14: "Ang Mo Kio", not "Ang MO Kio"
 const titleCase = x => String(x || '').split(/(\s+|-|\/|\(|\))/).map(w => {
   const u = w.toUpperCase();
   if (KEEP_CAPS.has(u) || (/^[A-Z]{2}$/.test(u) && !LOWER_2.has(u) && w === u) || /\d/.test(w)) return u;
@@ -1528,6 +1528,7 @@ async function addrSearch(q) {
   return res;
 }
 function scheduleAddrSearch(q, force) {
+  scheduleBizSearch(q, force);                 // v5.14: businesses too
   clearTimeout(ADDR.t); const my = ++ADDR.seq;
   const qq = q.trim();
   if (!looksLikeAddress(qq) && !(qq.length >= 3 && /[a-z]{3}/i.test(qq))) return;   // postal codes, blocks – and building names
@@ -1544,6 +1545,102 @@ function scheduleAddrSearch(q, force) {
         h('span', { class: 'ic road' }, '🏢'), h('div', { class: 'tx' }, L.main, h('small', null, L.sub)))); }
     box.hidden = false;
   }, force ? 0 : 450);
+}
+// ======================= v5.14 business search =======================
+// 📍 On the map: OpenStreetMap places by name (Photon, free) – opens the place card with hours etc.
+// 🏢 Registered businesses: ACRA's register on data.gov.sg via the Worker (/biz) – name, type, registered address.
+// A block number in the words ("goodwill bird 154") puts businesses at that block first.
+const BIZ = { t: null, seq: 0, cache: new Map() };
+const PHOTON = 'https://photon.komoot.io/api/';
+const BIZ_KEYS = /^(amenity|shop|office|craft|leisure|tourism|healthcare|club)$/;
+async function osmBiz(q) {
+  const words = q.trim().split(/\s+/), blk = words.find(w => /^\d{1,4}[a-z]?$/i.test(w)) || '';
+  const nameQ = words.filter(w => w !== blk && !/^blk$/i.test(w)).join(' ');
+  if (nameQ.replace(/[^a-z]/gi, '').length < 3) return [];
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000);
+  try {
+    const r = await fetch(PHOTON + '?q=' + encodeURIComponent(nameQ) + '&bbox=103.59,1.15,104.1,1.48&limit=10&lang=en', { signal: ac.signal });
+    const d = await r.json();
+    return (d.features || []).filter(f => f.properties && f.properties.name && BIZ_KEYS.test(f.properties.osm_key))
+      .map(f => { const p = f.properties; return { name: p.name, cls: p.osm_value, sub: p.osm_value, ll: f.geometry.coordinates,
+        addr: [p.housenumber, p.street].filter(Boolean).join(' ') + (p.postcode ? ' · S' + p.postcode : ''), blkMatch: !!blk && String(p.housenumber || '').toUpperCase() === blk.toUpperCase() }; })
+      .sort((a, b) => b.blkMatch - a.blkMatch).slice(0, 5);
+  } catch { return []; } finally { clearTimeout(t); }
+}
+async function acraBiz(q) {
+  if (!API) return [];
+  const r = await fetch(API + '/biz?q=' + encodeURIComponent(q.trim()), { headers: apiHeaders() });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'busy');
+  return d.results || [];
+}
+const bizTitle = n => String(n || '').toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bPte\b\.?/g, 'Pte.').replace(/\bLtd\b\.?/g, 'Ltd.');
+const bizType = t => /sole|partnership/i.test(t) ? 'Business (sole proprietor / partnership)' : /limited liability partnership|llp/i.test(t) ? 'LLP' : /company|pte/i.test(t) ? 'Company' : (t || 'Registered business');
+function scheduleBizSearch(q, force) {
+  clearTimeout(BIZ.t); const my = ++BIZ.seq;
+  const qq = q.trim();
+  if (qq.replace(/[^a-z]/gi, '').length < 4 || /^\d+[a-z]?$/i.test(qq) || state.services[qq.toUpperCase()]) return;   // not for bus numbers / postal codes
+  BIZ.t = setTimeout(async () => {
+    const k = qq.toLowerCase();
+    let res = BIZ.cache.get(k);
+    if (!res) {
+      const [o, a] = await Promise.allSettled([osmBiz(qq), acraBiz(qq)]);
+      res = { osm: o.status === 'fulfilled' ? o.value : [], acra: a.status === 'fulfilled' ? a.value : [], err: a.status === 'rejected' };
+      if (!res.err) BIZ.cache.set(k, res);
+    }
+    if (my !== BIZ.seq || (!force && document.activeElement !== $('q'))) return;
+    const box = $('results');
+    box.querySelectorAll('.bizres').forEach(x => x.remove());
+    if (!res.osm.length && !res.acra.length) return;
+    const nores = box.querySelector('.note'); if (nores) nores.remove();
+    box.append(h('div', { class: 'reshead bizres' }, '🏪 Businesses'));
+    for (const p of res.osm) box.append(h('div', { class: 'res bizres', onclick: () => { hideResults(); goToBizOsm(p); } },
+      h('span', { class: 'ic road' }, POI_ICON(p.cls || '')), h('div', { class: 'tx' }, p.name, h('small', null, '📍 On the map · ' + poiType(p.cls, p.sub) + (p.addr ? ' · ' + p.addr : '')))));
+    for (const b of res.acra.slice(0, 8)) box.append(h('div', { class: 'res bizres', onclick: () => { hideResults(); goToBizAcra(b); } },
+      h('span', { class: 'ic road' }, '🏢'), h('div', { class: 'tx' }, bizTitle(b.name), h('small', null, '🏢 Registered (ACRA) · ' + [b.block && 'Blk ' + b.block, bizTitle(b.street)].filter(Boolean).join(' ') + (b.postal ? ' · S' + b.postal : '') + (b.blkMatch && /\b\d{1,4}[a-z]?\b/i.test(qq) ? ' · ✓ Blk ' + qq.match(/\b\d{1,4}[a-z]?\b/i)[0] : '')))));
+    box.hidden = false;
+  }, force ? 0 : 700);
+}
+function goToBizOsm(p) {
+  $('q').value = p.name;
+  map.flyTo({ center: p.ll, zoom: 18.5, pitch: Math.max(map.getPitch(), 45), duration: 1200 });
+  map.once('moveend', () => setTimeout(() => openPoiCard({ name: p.name, cls: p.cls, sub: p.sub, ll: p.ll }), 700));
+}
+// ACRA gives a street + postal code: OneMap turns the postal code into the place on the map
+async function goToBizAcra(b) {
+  $('q').value = bizTitle(b.name);
+  let a = null;
+  if (b.postal) { try { const r = await addrSearch(b.postal); a = r.find(x => x.p === b.postal) || r[0] || null; } catch {} }
+  if (a) map.flyTo({ center: [a.lng, a.lat], zoom: 18, pitch: Math.max(map.getPitch(), 45), duration: 1200 });
+  const show = () => bizCard(b, a);
+  if (a) map.once('moveend', () => setTimeout(show, 600)); else show();
+}
+function bizCard(b, a) {
+  closeStopCard();
+  const box = $('addrCard'); box.innerHTML = ''; box.classList.add('poi');
+  const L = a ? addrLines(a) : null;
+  const addrTxt = L ? L.main + (b.unit ? ' #' + b.unit : '') + (L.sub ? ', ' + L.sub.replace(/ · HDB$/, '') : '')
+                    : [b.block && 'Blk ' + b.block, bizTitle(b.street), b.unit && '#' + b.unit, b.postal && 'Singapore ' + b.postal].filter(Boolean).join(', ');
+  const name = bizTitle(b.name), pl = a ? { label: name, ll: [a.lng, a.lat] } : null;
+  const copy = name + ', ' + addrTxt;
+  const cbtn = h('button', { onclick: async () => { cbtn.textContent = (await copyText(copy)) ? '✓ Copied' : 'Copy failed'; setTimeout(() => cbtn.textContent = '📋 Copy', 1800); } }, '📋 Copy');
+  box.append(...[h('div', { class: 'hd' }, h('span', null, '🏢 Business'), h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')),
+    h('div', { class: 'at', style: 'font-size:15px;line-height:1.35' }, h('b', { style: 'display:block;font-size:17px' }, name), h('small', { style: 'color:var(--muted);font-size:13px' }, bizType(b.type) + (b.activity ? ' · ' + bizTitle(b.activity) : ''))),
+    h('div', { class: 'poibtns' },
+      pl && state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: pl }) }, '🧭 Go') : null,
+      pl ? h('button', { onclick: () => favEdit(pl) }, '☆ Save') : null,
+      extLink('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + (b.postal ? 'Singapore ' + b.postal : 'Singapore')), '🔎 Google Maps', 'btnlink'),
+      cbtn),
+    poiRow('📮', h('span', null, h('b', null, 'Registered address (ACRA): '), addrTxt)),
+    a ? null : poiRow('⚠️', b.postal ? 'Couldn\'t find this postal code on the map.' : 'No postal code on record.'),
+    poiRow('🗓', 'Registered since ' + (b.since || '–') + (b.uen ? ' · UEN ' + b.uen : '')),
+    h('div', { class: 'meta', style: 'padding:4px 0;white-space:normal' }, 'This is the address registered with ACRA – usually the shop, but some businesses register at an office elsewhere. Check 🔎 Google Maps for opening hours.')].filter(Boolean));
+  box.hidden = false;
+  if (a && BLDG.on && BLDG.info && BLDG.info.list) {
+    const q = toXY([a.lng, a.lat]), { list, parts } = BLDG.info; let idx = -1, bd = 30;
+    list.forEach((x, j) => { if (x.outline || !parts[j].length) return; const d = inRing(q, x.xy) ? 0 : ringDist(q, x.xy); if (d < bd) { bd = d; idx = j; } });
+    if (idx >= 0) flashBuilding(idx, 4000);
+  }
 }
 function goToAddress(a) {
   $('q').value = addrLines(a).main;
@@ -1682,10 +1779,10 @@ function openPoiCard(poi) {
     state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: pl }) }, '🧭 Go') : null,
     h('button', { onclick: () => favEdit(pl) }, '☆ Save'),
     extLink('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(gq.replace(/\s+/g, ' ').trim()), '🔎 Google Maps', 'btnlink'));
-  box.append(h('div', { class: 'hd' }, h('span', null, ic + ' Place'), h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')),
+  box.append(...[h('div', { class: 'hd' }, h('span', null, ic + ' Place'), h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')),
     h('div', { class: 'at', style: 'font-size:15px;line-height:1.35' }, h('b', { style: 'display:block;font-size:17px' }, poi.name), h('small', { style: 'color:var(--muted);font-size:13px' }, type)),
     where ? poiRow('🏢', 'in ' + where) : null,
-    btns, more);                                   // buttons first, so they're never scrolled out of sight
+    btns, more].filter(Boolean));                  // buttons first, so they're never scrolled out of sight (no "null" when not in a building)
   box.hidden = false;
   poiDetails(poi).then(t => {
     if (my !== POI.seq) return;
