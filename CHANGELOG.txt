@@ -8,6 +8,25 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.15 – 6 Dec 2026  (App v5.15 · Worker v2.9)
+---------------------------------------------
+New app icons
+
+New
+- New SGBus3D icon set from the green-bus artwork (bird, sunflower, red
+  route line), with a soft shadow and a raised (embossed) bus.
+  - icon-512.png: full artwork with the "SGBUS-3D" name.
+  - icon-maskable-512.png: Android adaptive icon – bus, bird and sunflower
+    kept inside the safe circle so nothing important is cropped.
+  - icon-192.png and apple-touch-icon.png (iPhone): artwork without the
+    name, which is too small to read at that size.
+  - favicon-32.png: new browser-tab icon (bus only).
+- Android launch (splash) screen is now white to match the icon artwork
+  (the top bar stays navy).
+- Installed apps pick up the new icons after the update (on some phones,
+  remove and re-add the home-screen icon to see it).
+
+
 v5.14 – 5 Dec 2026  (App v5.14 · Worker v2.9)
 ---------------------------------------------
 Business search

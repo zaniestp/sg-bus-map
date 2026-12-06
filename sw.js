@@ -8,9 +8,9 @@
 //                     same: saved copy first, refreshed in the background, so the app can open without signal
 // Never kept: live bus times, weather, OneMap, map tiles and anything else from other websites.
 
-const VERSION = '5.14';
+const VERSION = '5.15';
 const CACHE = 'sgbus3d-' + VERSION;
-const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
