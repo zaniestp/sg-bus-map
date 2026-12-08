@@ -176,6 +176,21 @@
   /* ---------- floating buttons ---------- */
   #fabs { position: fixed; right: 10px; z-index: 5; display: flex; flex-direction: column; gap: 8px; bottom: calc(24px + env(safe-area-inset-bottom)); transition: bottom .2s; }
   #followBtn { background: var(--blue); color: #fff; }
+  /* v5.16 compass: red tip = north on the map; long-press to move, docks to the nearest side */
+  #compass { position: fixed; right: 10px; z-index: 6; width: 48px; height: 48px; border: 0; padding: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow);
+             cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; transition: opacity .3s, transform .15s, top .2s, left .2s, right .2s; }
+  #compass.idle { opacity: .55; }
+  #compass.drag { transition: none; transform: scale(1.12); box-shadow: 0 6px 22px rgba(0,0,0,.35); opacity: 1; }
+  #compass.pressing { transform: scale(.94); }
+  #compass svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #compass .needle { transform-origin: 24px 24px; transition: transform .08s linear; }
+  #compass .ring { fill: none; stroke: var(--muted); stroke-opacity: .35; stroke-width: 1.5; }
+  #compass .s-tip { fill: #e2e8f0; stroke: #94a3b8; stroke-width: .8; }
+  body[data-theme="night"] #compass .s-tip { fill: #cbd5e1; stroke: #64748b; }
+  #compass .nlbl { font: 800 8.5px system-ui, sans-serif; fill: #dc2626; }
+  #compass .badge { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--blue); color: #fff;
+                    font: 700 11px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.3); pointer-events: none; }
+  body.clean #compass { display: none; }
 
   /* ---------- modals ---------- */
   .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
@@ -345,6 +360,12 @@
   <button id="locateBtn" class="iconbtn" title="My location">◎</button>
 </div>
 <button id="cleanExit" hidden aria-label="Show controls">👁 Show</button>
+<button id="compass" title="Compass – tap: north up · double-tap: north up and flat · long-press: move" aria-label="Compass: turn the map north up">
+  <svg viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="19"/>
+    <g class="needle"><path d="M24 12.5 L29 24 L19 24 Z" fill="#dc2626"/><path class="s-tip" d="M24 35.5 L29 24 L19 24 Z"/><circle cx="24" cy="24" r="2.2" fill="#0f172a"/>
+      <text class="nlbl" x="24" y="11" text-anchor="middle">N</text></g></svg>
+  <span class="badge" hidden></span>
+</button>
 <button id="legendChip" hidden title="Show colour legend" aria-label="Show colour legend">🎨</button>
 <div id="ltNote" hidden></div>
 
@@ -394,6 +415,8 @@
     </select>
     <button class="btn" id="ltTestBtn" style="margin-top:10px;width:100%">⚡ Test lightning flash</button>
     <label class="check big" style="margin-top:10px"><input type="checkbox" id="notifChk"> 🔔 Stop alerts as notifications when I'm in another app</label>
+    <div class="row" style="margin-top:10px;align-items:center"><label class="check big" style="flex:1;margin:0"><input type="checkbox" id="compassChk"> 🧭 Show compass</label>
+      <button class="btn" id="compassReset" style="flex:none">Reset position</button></div>
     <label class="check big" style="margin-top:10px"><input type="checkbox" id="fxChk"> Day and night effects (rooftop birds, nightjars)</label>
     <div class="sub" style="margin-top:8px">Bird frequency · <b id="birdFreqTxt"></b></div>
     <input type="range" id="birdFreq" min="0" max="100" step="10" style="width:100%" aria-label="How often birds appear">
@@ -452,7 +475,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.15', APP_DATE = '6 Dec 2026';
+const APP_VERSION = '5.16', APP_DATE = '8 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -2560,9 +2583,112 @@ function placeFabs() {
   const pb = $('pickBar');
   $('fabs').style.bottom = (p.hidden ? (pb && !pb.hidden ? 84 : 24) : p.offsetHeight + 12) + 'px';
   if (typeof placeChips === 'function') placeChips();
+  if (typeof placeCompass === 'function') { placeCompass(); clearTimeout(placeFabs.t); placeFabs.t = setTimeout(placeCompass, 260); }   // again once the buttons finish sliding
 }
 window.addEventListener('resize', placeFabs);
 if ('ResizeObserver' in window) new ResizeObserver(placeFabs).observe($('panel'));
+// ======================= v5.16 compass =======================
+// The needle turns with the map so the red tip always points north. Tap: north up (keeps the tilt).
+// Double-tap: north up and flat. On board a bus: tap switches heading-up ↔ north-up. Long-press, then drag
+// to move it; let go and it docks to the nearest side. Position kept per portrait / landscape.
+const COMPASS = { pos: null, tapT: null, press: null };
+const compassOn = () => store.get('compassOn') !== '0';
+const compassKey = () => innerWidth > innerHeight ? 'land' : 'port';
+function compassSaved() { try { return JSON.parse(store.get('compassPos') || '{}')[compassKey()] || null; } catch { return null; } }
+function compassSave(v) { let all = {}; try { all = JSON.parse(store.get('compassPos') || '{}'); } catch {} if (v) all[compassKey()] = v; else delete all[compassKey()]; store.set('compassPos', JSON.stringify(all)); }
+// free space for the compass: below the top bar (and the route bar / weather chip on the right),
+// above the bottom panel / pick bar (and the colour legend on the left)
+function compassLimits(side) {
+  const sz = 48, vis = el => !!el && !el.hidden && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;   // (fixed elements have no offsetParent)
+  let top = $('topbar').getBoundingClientRect().bottom + 8;
+  if (vis($('routeBar'))) top = Math.max(top, $('routeBar').getBoundingClientRect().bottom + 8);
+  if (side !== 'left' && vis($('wxChip'))) top = Math.max(top, $('wxChip').getBoundingClientRect().bottom + 8);
+  const p = $('panel'), pb = $('pickBar');
+  let bottom = innerHeight - 12;
+  if (p && !p.hidden) bottom = Math.min(bottom, p.getBoundingClientRect().top - 10);
+  if (pb && !pb.hidden) bottom = Math.min(bottom, pb.getBoundingClientRect().top - 10);
+  if (side === 'left') for (const id of ['bldgLegend', 'legendChip']) if (vis($(id))) bottom = Math.min(bottom, $(id).getBoundingClientRect().top - 8);
+  return { top, bottom: Math.max(top, bottom - sz), sz };
+}
+function placeCompass() {
+  const c = $('compass'); if (!c) return;
+  c.hidden = !compassOn();
+  if (c.hidden || c.classList.contains('drag')) return;
+  const f = $('fabs').getBoundingClientRect(), saved = compassSaved();
+  let side = 'right', y;
+  if (saved) { side = saved.side; y = saved.top; }
+  const L = compassLimits(side);
+  if (!saved) y = f.top - L.sz - 10;                                   // default: right side, just above the 👁 / ◎ buttons
+  y = Math.max(L.top, Math.min(L.bottom, y));
+  if (side === 'right' && y + L.sz > f.top - 6 && y < f.bottom + 6) y = Math.max(L.top, f.top - L.sz - 10);   // never on top of the round buttons
+  c.style.top = y + 'px';
+  if (side === 'left') { c.style.left = '10px'; c.style.right = 'auto'; } else { c.style.right = '10px'; c.style.left = 'auto'; }
+}
+function paintCompass() {
+  const c = $('compass'); if (!c || c.hidden) return;
+  const b = map.getBearing(), p = map.getPitch();
+  c.querySelector('.needle').style.transform = 'rotate(' + (-b) + 'deg)';
+  const T = state.mode === 'onboard' && state.trip;
+  c.classList.toggle('idle', !T && Math.abs(b) < 0.5 && p < 3);
+  const badge = c.querySelector('.badge');
+  badge.hidden = !T; if (T) badge.textContent = T.northUp ? 'N' : '↑';
+}
+function compassTap(double) {
+  const T = state.mode === 'onboard' && state.trip;
+  if (T) {                                         // on board: heading-up ↔ north-up (still following the bus)
+    T.northUp = !T.northUp; if (T.follow === false && typeof followOn === 'function') followOn();
+    toast(T.northUp ? '🧭 North up' : '🧭 Bus direction up', 1400); paintCompass(); return;
+  }
+  if (state.train) state.train.follow = false;
+  map.easeTo({ bearing: 0, ...(double ? { pitch: 0 } : {}), duration: 600 });
+  if (double) toast('🧭 North up · flat map', 1200);
+}
+(function compassInit() {
+  const c = $('compass'); if (!c) return;
+  map.on('rotate', paintCompass); map.on('pitch', paintCompass); map.on('load', paintCompass);
+  const up = e => {
+    const P = COMPASS.press; COMPASS.press = null; clearTimeout(P && P.t); c.classList.remove('pressing');
+    if (!P) return;
+    if (P.drag) {                                    // dock to the nearest side, keep the height
+      c.classList.remove('drag');
+      const r = c.getBoundingClientRect();
+      const side = r.left + r.width / 2 < innerWidth / 2 ? 'left' : 'right', L = compassLimits(side);
+      compassSave({ side, top: Math.max(L.top, Math.min(L.bottom, r.top)) });
+      placeCompass(); toast('🧭 Compass docked ' + (side === 'left' ? 'left' : 'right'), 1200);
+      return;
+    }
+    if (e.type === 'pointercancel' || P.moved) return;
+    if (COMPASS.tapT) { clearTimeout(COMPASS.tapT); COMPASS.tapT = null; compassTap(true); }
+    else COMPASS.tapT = setTimeout(() => { COMPASS.tapT = null; compassTap(false); }, 260);
+  };
+  c.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    try { c.setPointerCapture(e.pointerId); } catch {}
+    c.classList.add('pressing');
+    const r = c.getBoundingClientRect();
+    const P = COMPASS.press = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, drag: false, moved: false };
+    P.t = setTimeout(() => { if (COMPASS.press !== P || P.moved) return; P.drag = true; c.classList.remove('pressing'); c.classList.add('drag'); if (navigator.vibrate) try { navigator.vibrate(25); } catch {} }, 450);
+  });
+  c.addEventListener('pointermove', e => {
+    const P = COMPASS.press; if (!P) return;
+    if (!P.drag) { if (Math.hypot(e.clientX - P.x, e.clientY - P.y) > 10) { P.moved = true; clearTimeout(P.t); c.classList.remove('pressing'); } return; }
+    const x = Math.max(4, Math.min(innerWidth - 52, e.clientX - P.dx)), y = Math.max(4, Math.min(innerHeight - 52, e.clientY - P.dy));
+    c.style.left = x + 'px'; c.style.right = 'auto'; c.style.top = y + 'px';
+  });
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+  c.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('resize', placeCompass); addEventListener('orientationchange', () => setTimeout(placeCompass, 300));
+  // the weather chip, route bar and colour legend come and go: keep clear of them
+  if ('MutationObserver' in window) { const mo = new MutationObserver(() => placeCompass()); for (const id of ['wxChip', 'routeBar', 'bldgLegend', 'legendChip', 'pickBar']) if ($(id)) mo.observe($(id), { attributes: true, attributeFilter: ['hidden', 'style', 'class'] }); }
+  const chk = $('compassChk');
+  if (chk) {
+    $('settingsBtn').addEventListener('click', () => { chk.checked = compassOn(); });
+    chk.onchange = () => { store.set('compassOn', chk.checked ? '1' : '0'); placeCompass(); paintCompass(); };
+    $('compassReset').onclick = () => { store.set('compassPos', '{}'); placeCompass(); toast('🧭 Compass back above the 👁 button', 1600); };
+  }
+  placeCompass(); paintCompass();
+})();
 function panelHead(title, onClose, badge, onRefresh) {
   return h('div', { class: 'phead' },
     badge ? h('span', { class: 'svcbadge red' }, badge) : null,
@@ -4074,7 +4200,7 @@ function followCam() {
   if (T.camBearing == null) T.camBearing = hd;
   let d = ((hd - T.camBearing + 540) % 360) - 180;
   T.camBearing += d * 0.08;
-  map.jumpTo({ center: toLL(xyAt(R, T.disp - 4)), bearing: T.camBearing });
+  map.jumpTo({ center: toLL(xyAt(R, T.disp - 4)), bearing: T.northUp ? 0 : T.camBearing });   // v5.16: compass tap → north up
 }
 async function pollOnboard() {
   const T = state.trip; if (!T) return;

@@ -8,6 +8,30 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.16 – 8 Dec 2026  (App v5.16 · Worker v2.9)
+---------------------------------------------
+Compass
+
+New
+- A round compass on the map (right side, just above the 👁 button). Its red
+  tip always points north as the map turns; it fades a little when the map
+  is already north up and flat.
+- Tap: turn the map north up (keeps the 3D tilt). Double-tap: north up and
+  flat (top-down view).
+- On board a bus: tap switches between bus-direction-up (badge ↑, as before)
+  and north-up (badge N) while still following the bus.
+- Long-press, then drag to move it anywhere; let go and it docks to the
+  nearest side. The position is remembered, separately for portrait and
+  landscape. It keeps clear of the top bar, route bar, weather chip, the
+  round map buttons, the colour legend and the bottom panel (moves up when
+  the panel opens), and hides in clean-screen mode.
+- ⚙ Settings: "🧭 Show compass" on/off and "Reset position".
+
+Files changed: index.html, sw.js (version 5.16), README.md (map buttons),
+CHANGELOG.txt
+Worker: no change (v2.9)
+
+
 v5.15 – 6 Dec 2026  (App v5.15 · Worker v2.9)
 ---------------------------------------------
 New app icons
