@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.14 · Worker v2.9** (updated 5 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.16 · Worker v2.9** (updated 8 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -77,6 +77,7 @@ On the map:
 |---|---|
 | ◎ | Go to my location |
 | 👁 | Clean screen – hides the buttons so you can enjoy the map. Tap **👁 Show** or double-tap the map to bring them back |
+| Compass (red needle) | The red tip always points **north**. **Tap** – turn the map north up (keeps the 3D tilt). **Double-tap** – north up and flat (top-down). On board a bus, tap switches between **↑ bus direction up** and **N north up** (small badge). **Long-press, then drag** to move it – let go and it docks to the nearest side; the position is remembered (separately for portrait and landscape). ⚙ Settings: **🧭 Show compass** on/off and **Reset position** |
 
 ---
 
@@ -385,4 +386,4 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.14 · Worker v2.9**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.16 · Worker v2.9**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
