@@ -49,6 +49,14 @@ Install it and **SGBus3D** opens full screen from its own icon on your home scre
 2. Tap ⚙ → **📲 Install app**, or open Chrome's ⋮ menu → **Install app**.
 3. Confirm. SGBus3D appears on your home screen.
 
+**Android app (APK) – the other way on Android:** a small Android app you install from a file. It opens the same app full screen, and it shows in your app drawer and phone settings like any Play Store app.
+1. On your phone, open **https://github.com/zaniestp/sgbus3d-android/releases/latest** and download **SGBus3D-x.y.z.apk** (under *Assets*).
+2. Open the downloaded file (from the download notification or the **Files** app).
+3. The first time, Android asks to allow **Install unknown apps** for your browser or Files app – tap **Settings**, turn it **on**, then go back. If Play Protect warns that the app is unknown, tap **More details › Install anyway**.
+4. Tap **Install**, then **Open**.
+
+You only need one of the two Android ways. The APK needs Android 7 or later and Chrome on the phone. App updates still arrive by themselves (the app content comes live from this site); a new APK is only needed when its icon or name changes – install it over the old one and your favourites stay. Already installed through Chrome too? Your favourites usually show in both; if not, move them with ⚙ → **⭐ Favourites & saved routes** → **📤 Export** / **📥 Import**.
+
 **iPhone (Safari):**
 1. Open the app link in **Safari** (this doesn't work in Chrome on iPhone).
 2. Tap the Share button (□↑) → **Add to Home Screen** → **Add**.
