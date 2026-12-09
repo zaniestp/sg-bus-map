@@ -1,4 +1,4 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.9 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts + ACRA business search)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.10 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
@@ -8,6 +8,9 @@
 //   4. (Optional) Access codes – add Secrets APP_PASSWORD_1 and/or APP_PASSWORD_2.
 //      Either one unlocks live data. With neither set, the Worker stays open.
 //      The app sends the code in the X-App-Key header (entered in the app's ⚙ settings).
+//   5. (For 💬 feedback) Storage & Databases → Workers KV → Create a namespace called FEEDBACK, then
+//      sg-bus-proxy → Settings → Bindings → Add → KV namespace: Variable name FEEDBACK, namespace FEEDBACK → Deploy.
+//      Read the feedback in Workers KV → FEEDBACK → KV Pairs (keys starting "fb:"; "rl:" keys are the daily limit and expire by themselves).
 //
 // Endpoints:
 //   GET /health                                   → {"ok":true}
@@ -26,6 +29,9 @@
 //   GET /biz?q=goodwill bird 154                  → businesses registered with ACRA (data.gov.sg open data): name, type,
 //      registered street + postal code; live ones only; a block number in the words is matched against the postal code
 //      (cached 1 day; uses Secret DATAGOV_KEY = your data.gov.sg API key for the higher rate limits)
+//   POST /feedback  {"r":1-5,"t":"up to 50 words","v":"5.17","how":"apk|app|ios-app|web"}
+//      → saves one "How am I doing?" rating in the KV namespace FEEDBACK (no access code needed;
+//        5 per day per connection; the IP address is only used, hashed, for that limit and is never stored)
 
 const LTA_URL = 'https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival';
 const MAX_STOPS = 25;     // Cloudflare free plan allows 50 sub-requests per call
@@ -41,7 +47,7 @@ export default {
 
     const cors = {
       'Access-Control-Allow-Origin': allowOrigin || 'null',
-      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, X-App-Key',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin'
@@ -54,8 +60,15 @@ export default {
       });
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+    const isFeedback = url.pathname === '/feedback';
+    if (request.method !== 'GET' && !(request.method === 'POST' && isFeedback)) return json({ error: 'Method not allowed' }, 405);
     if (!allowOrigin && origin) return json({ error: 'Origin not allowed' }, 403);
+    // 💬 Feedback needs no access code and no LTA key
+    if (isFeedback) {
+      if (request.method !== 'POST') return json({ error: 'Use POST' }, 405);
+      try { const [body, status] = await saveFeedback(request, env); return json(body, status); }
+      catch (err) { return json({ error: String(err && err.message || err) }, 502); }
+    }
     // Access codes: either APP_PASSWORD_1 or APP_PASSWORD_2 unlocks live data (health check stays open).
     // The reply never mentions passwords – the app just shows "Live times not available".
     const codes = [env.APP_PASSWORD_1, env.APP_PASSWORD_2].filter(Boolean);
@@ -73,7 +86,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.9' });
+        return json({ ok: true, version: '2.10', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -176,7 +189,7 @@ export default {
         return json(await acraSearch(q, env, ctx));
       }
 
-      return json({ error: 'Not found. Use /arrival, /service-arrivals, /multi-arrival, /buses, /weather, /lightning, /train-alerts, /blocks, /search, /biz or /health' }, 404);
+      return json({ error: 'Not found. Use /arrival, /service-arrivals, /multi-arrival, /buses, /weather, /lightning, /train-alerts, /blocks, /search, /biz, /feedback (POST) or /health' }, 404);
     } catch (err) {
       return json({ error: String(err && err.message || err) }, 502);
     }
@@ -195,6 +208,35 @@ async function matchesAny(given, codes) {
     ok = ok || (diff === 0 && given.length > 0);
   }
   return ok;
+}
+
+// ---------- 💬 Feedback: one rating (1–5) + up to 50 words, saved in KV namespace FEEDBACK ----------
+const FB_FACES = ['', '😞 Bad', '🙁 Not good', '😐 OK', '🙂 Good', '😍 Love it'];
+const FB_PER_DAY = 5;
+async function saveFeedback(request, env) {
+  if (!env.FEEDBACK) return [{ error: 'Feedback is not set up on this Worker' }, 503];
+  const raw = await request.text();
+  if (raw.length > 4000) return [{ error: 'Too long' }, 413];
+  let b; try { b = JSON.parse(raw); } catch { return [{ error: 'Bad JSON' }, 400]; }
+  const r = Math.round(Number(b && b.r));
+  if (!(r >= 1 && r <= 5)) return [{ error: 'r must be 1 to 5' }, 400];
+  const t = String(b.t || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .split(' ').slice(0, 50).join(' ').slice(0, 400);
+  const v = String(b.v || '').replace(/[^0-9A-Za-z.\-]/g, '').slice(0, 12);
+  const how = ['apk', 'app', 'ios-app', 'web'].includes(b.how) ? b.how : 'web';
+  // Singapore time, e.g. "2026-12-10 07:45:12"
+  const sg = new Date(Date.now() + 8 * 3600000).toISOString(), day = sg.slice(0, 10), at = day + ' ' + sg.slice(11, 19);
+  // daily limit per connection: the IP is hashed with the date and never stored as-is
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const hex = [...await sha256(ip + '|' + day)].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
+  const rlKey = 'rl:' + day + ':' + hex;
+  const n = parseInt(await env.FEEDBACK.get(rlKey) || '0', 10) || 0;
+  if (n >= FB_PER_DAY) return [{ error: 'Thanks – that\'s enough feedback for today' }, 429];
+  await env.FEEDBACK.put(rlKey, String(n + 1), { expirationTtl: 2 * 86400 });
+  const id = crypto.getRandomValues(new Uint8Array(3)).reduce((s, x) => s + x.toString(16).padStart(2, '0'), '');
+  const entry = { at, r, face: FB_FACES[r], t, v, how };
+  await env.FEEDBACK.put('fb:' + at + ' r' + r + ' ' + id, JSON.stringify(entry), { metadata: { r, t: t.slice(0, 80) } });
+  return [{ ok: true }, 200];
 }
 
 // If every LTA call failed (e.g. wrong key → 401), report the error instead of an empty result
