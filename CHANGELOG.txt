@@ -8,6 +8,21 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+Worker v2.10.1 – 10 Dec 2026  (App v5.17 · Worker v2.10.1)
+-----------------------------------------------------------
+Feedback download
+
+New
+- /feedback.csv?key=YOURPASSWORD downloads every rating as one CSV file
+  for Excel or Google Sheets, newest first (up to the newest 900).
+  Columns: Time (SGT), Face, Rating (1-5), Comment, App version,
+  How opened.
+- Protected by its own password: the Secret FEEDBACK_KEY in Cloudflare.
+  A wrong or missing password just gets "Not found".
+- Emoji and Chinese text show properly in Excel; a comment can never
+  run as an Excel formula.
+- No app change.
+
 v5.17 – 10 Dec 2026  (App v5.17 · Worker v2.10)
 -----------------------------------------------
 Feedback
