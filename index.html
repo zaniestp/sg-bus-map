@@ -233,6 +233,22 @@
   body[data-theme="night"] #stopCard .mine { background: #1d2740; color: #a9c6ff; }
   #toast { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 50; background: #222; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
   #toast.show { opacity: .95; }
+  /* 💬 "How am I doing?" card */
+  #fbCard { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; width: min(420px, 94vw); max-width: none; padding: 14px 14px 12px; animation: fbUp .25s ease-out; }
+  @keyframes fbUp { from { transform: translate(-50%, 30px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+  #fbCard .fbHead { display: flex; align-items: center; gap: 8px; }
+  #fbCard .fbHead b { flex: 1; font-size: 17px; }
+  #fbCard .faces { display: flex; justify-content: space-between; gap: 4px; margin: 10px 0 4px; }
+  #fbCard .face { flex: 1; background: none; border: 2px solid transparent; border-radius: 12px; padding: 4px 0 2px; font-size: 30px; line-height: 1.1; cursor: pointer; color: inherit; }
+  #fbCard .face small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  #fbCard .face:active, #fbCard .face.on { border-color: #7cc242; background: rgba(124,194,66,.12); }
+  #fbCard textarea { width: 100%; box-sizing: border-box; min-height: 84px; resize: vertical; font: inherit; font-size: 15px; padding: 8px; border-radius: 10px; border: 1px solid #c8ccd4; margin-top: 8px; background: inherit; color: inherit; }
+  #fbCard .fbCount { font-size: 12px; color: var(--muted); text-align: right; margin-top: 2px; }
+  #fbCard .fbCount.full { color: #c62828; font-weight: 600; }
+  #fbCard .fbLinks { display: flex; justify-content: space-between; margin-top: 6px; }
+  #fbCard .lnk { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; padding: 6px 2px; cursor: pointer; text-decoration: underline; }
+  #fbCard .lnk.go { color: #2a7a1a; font-size: 15px; font-weight: 600; text-decoration: none; }
+  body.clean #fbCard { display: none; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 60; background: rgba(255,255,255,.85); font-size: 16px; padding: 20px; text-align: center; }
   .maplibregl-ctrl-bottom-left { bottom: env(safe-area-inset-bottom); }
   /* clean screen: only the map, buses and weather */
@@ -385,6 +401,7 @@
     <h1 id="settingsTitle">⚙ Settings</h1>
     <button class="btn" id="favsBtn" style="width:100%;margin-bottom:8px">⭐ Favourites &amp; saved routes</button>
     <button class="btn" id="helpBtn" style="width:100%;margin-bottom:8px">❓ Help &amp; manual</button>
+    <button class="btn" id="fbBtn" style="width:100%;margin-bottom:8px">💬 Send feedback</button>
     <button class="btn" id="installBtn" style="width:100%;margin-bottom:8px">📲 Install app</button>
     <h2>Live data proxy</h2>
     <p>Your Cloudflare Worker URL. Your LTA key stays inside the Worker.</p>
@@ -475,7 +492,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.16', APP_DATE = '8 Dec 2026';
+const APP_VERSION = '5.17', APP_DATE = '10 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -6794,6 +6811,110 @@ $('testBtn').onclick = async () => {
     out.textContent = '✗ ' + e.message;
   }
 };
+// ---------- 💬 "How am I doing?" – a quick rating now and then, saved by the Worker (/feedback → KV list FEEDBACK) ----------
+// A "use" = an app open (opens or returns within 30 min count once). Asks at about the 5th, 10th and 15th use,
+// then every 12–17 uses (random). Stops after 7 ratings or "Don't ask again". ⚙ → 💬 Send feedback always works.
+// Sends only: the face (1–5), up to 50 words, app version, and how the app was opened. No location, no ID.
+const FB = {
+  faces: [['😞', 'Bad'], ['🙁', 'Not good'], ['😐', 'OK'], ['🙂', 'Good'], ['😍', 'Love it']],
+  words: 50, maxSent: 7, gap: 30 * 60000, firstAsks: 3, born: Date.now(), idle: 0, timer: null
+};
+if (params.get('source') === 'twa') store.set('fbTwa', '1');
+const fbHow = () => store.get('fbTwa') === '1' ? 'apk' : isStandalone() ? (isIOS() ? 'ios-app' : 'app') : 'web';
+function fbGet() { try { const s = JSON.parse(store.get('fb') || '{}'); return { uses: 0, last: 0, next: 5, asked: 0, sent: 0, off: false, q: [], ...s }; } catch { return { uses: 0, last: 0, next: 5, asked: 0, sent: 0, off: false, q: [] }; } }
+function fbPut(s) { store.set('fb', JSON.stringify(s)); }
+function fbUse() {                       // count an app open (not reloads within 30 minutes)
+  const s = fbGet(), now = Date.now();
+  if (now - s.last > FB.gap) s.uses++;
+  s.last = now; fbPut(s);
+}
+function fbSchedule(s) {                 // after an ask: the next one 5 uses away (first 3 asks), then 12–17
+  s.asked++;
+  s.next = s.uses + (s.asked < FB.firstAsks ? 5 : 12 + Math.floor(Math.random() * 6));
+}
+const fbDue = () => { const s = fbGet(); return !s.off && s.sent < FB.maxSent && s.uses >= s.next; };
+function fbIdle() {                      // only on the plain map: no trip, panel, picker, dialog or loading screen
+  if (document.hidden || !API || $('fbCard') || $('loading') || document.body.classList.contains('clean')) return false;
+  if (state.mode !== 'browse' || state.journey) return false;
+  if (!$('panel').hidden || !$('pickBar').hidden) return false;
+  for (const m of document.querySelectorAll('.modal')) if (!m.hidden) return false;
+  return true;
+}
+function fbTick() {
+  if (!fbDue()) return;
+  FB.idle = fbIdle() ? FB.idle + 1 : 0;
+  if (FB.idle >= 2 && Date.now() - FB.born > 15000) { FB.idle = 0; fbShow(false); }
+}
+function fbWordCount(t) { return t.trim() ? t.trim().split(/\s+/).length : 0; }
+// the card: faces → (😞🙁) comment box, or (😐🙂😍) thanks + optional comment
+function fbShow(manual) {
+  if ($('fbCard')) return;
+  if (!manual) { const s = fbGet(); fbSchedule(s); fbPut(s); }
+  let rating = 0, done = false, autoT = null;
+  const card = h('div', { id: 'fbCard', class: 'dlg', role: 'dialog', 'aria-label': 'How am I doing?' });
+  const close = () => { clearTimeout(autoT); card.remove(); };
+  const finish = text => { if (done) return; done = true; close(); fbSubmit(rating, text || ''); };
+  const head = title => h('div', { class: 'fbHead' }, h('b', null, title),
+    h('button', { class: 'xbtn', 'aria-label': 'Close', onclick: () => rating ? finish('') : close() }, '✕'));
+  const commentBox = (title) => {
+    clearTimeout(autoT);
+    const count = h('div', { class: 'fbCount' }, '0/' + FB.words + ' words');
+    const ta = h('textarea', { maxlength: '400', placeholder: 'Up to ' + FB.words + ' words. Please don\'t include names or phone numbers.', 'aria-label': 'Your comment' });
+    ta.addEventListener('input', () => {
+      let n = fbWordCount(ta.value);
+      if (n > FB.words) { ta.value = ta.value.trim().split(/\s+/).slice(0, FB.words).join(' '); n = FB.words; }
+      count.textContent = n + '/' + FB.words + ' words'; count.classList.toggle('full', n >= FB.words);
+    });
+    card.replaceChildren(head(title), h('div', { class: 'meta', style: 'margin-top:4px' }, 'You picked ' + FB.faces[rating - 1][0] + ' ' + FB.faces[rating - 1][1]), ta, count,
+      h('div', { class: 'row', style: 'justify-content:flex-end;gap:8px;margin-top:8px' },
+        h('button', { class: 'btn', onclick: () => finish('') }, 'Skip'),
+        h('button', { class: 'btn primary', onclick: () => finish(ta.value) }, 'Send')));
+    setTimeout(() => { try { ta.focus(); } catch {} }, 50);
+  };
+  const pick = r => {
+    rating = r;
+    if (r <= 2) { commentBox('Sorry about that. What went wrong?'); return; }
+    card.replaceChildren(head('Thanks! 🙏'),
+      h('div', { class: 'meta', style: 'margin-top:4px' }, 'You picked ' + FB.faces[r - 1][0] + ' ' + FB.faces[r - 1][1]),
+      h('div', { class: 'fbLinks' }, h('button', { class: 'lnk go', onclick: () => commentBox('Anything to add?') }, '✍️ Add a comment'),
+        h('button', { class: 'lnk', onclick: () => finish('') }, 'Done')));
+    autoT = setTimeout(() => finish(''), 6000);
+  };
+  card.append(head('How am I doing?'),
+    h('div', { class: 'faces' }, FB.faces.map(([f, t], i) => h('button', { class: 'face', 'aria-label': t, onclick: () => pick(i + 1) }, f, h('small', null, t)))),
+    h('div', { class: 'fbLinks' },
+      h('button', { class: 'lnk', onclick: close }, manual ? 'Cancel' : 'Not now'),
+      manual ? null : h('button', { class: 'lnk', onclick: () => { const s = fbGet(); s.off = true; fbPut(s); close(); toast('OK – I won\'t ask again. ⚙ → 💬 Send feedback any time.', 3200); } }, 'Don\'t ask again')));
+  document.body.append(card);
+}
+function fbSubmit(r, text) {
+  const s = fbGet();
+  s.sent++;
+  s.q.push({ r, t: text.trim().split(/\s+/).slice(0, FB.words).join(' ').slice(0, 400), v: APP_VERSION, how: fbHow() });
+  s.q = s.q.slice(-10); fbPut(s);
+  toast('🙏 Thanks for the feedback!', 2200);
+  fbFlush();
+}
+async function fbFlush() {               // send what's waiting; with no signal it stays queued for next time
+  if (fbFlush.busy || !API || navigator.onLine === false) return;
+  fbFlush.busy = true;
+  try {
+    for (;;) {
+      const s = fbGet(); if (!s.q.length) break;
+      let r;
+      try { r = await fetch(API + '/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json', ...apiHeaders() }, body: JSON.stringify(s.q[0]) }); }
+      catch { break; }                                                   // offline – try later
+      if (!r.ok && (r.status >= 500 || r.status === 404)) break;         // Worker not ready yet – keep it
+      const t = fbGet(); t.q.shift(); fbPut(t);                          // saved, or refused (too many / bad) – drop it
+    }
+  } finally { fbFlush.busy = false; }
+}
+$('fbBtn').onclick = () => { $('settings').hidden = true; setTimeout(() => fbShow(true), 150); };
+fbUse();
+document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = fbGet(); s.last = Date.now(); fbPut(s); } else { fbUse(); fbFlush(); } });
+addEventListener('online', fbFlush);
+setTimeout(fbFlush, 8000);
+FB.timer = setInterval(fbTick, 5000);
 </script>
 </body>
 </html>
