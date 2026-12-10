@@ -1,4 +1,4 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.10 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts + ACRA business search + feedback)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.10.1 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
@@ -11,6 +11,8 @@
 //   5. (For 💬 feedback) Storage & Databases → Workers KV → Create a namespace called FEEDBACK, then
 //      sg-bus-proxy → Settings → Bindings → Add → KV namespace: Variable name FEEDBACK, namespace FEEDBACK → Deploy.
 //      Read the feedback in Workers KV → FEEDBACK → KV Pairs (keys starting "fb:"; "rl:" keys are the daily limit and expire by themselves).
+//   6. (For the feedback download) Settings → Variables and Secrets → Add → Secret FEEDBACK_KEY = a password you make up.
+//      Then open /feedback.csv?key=YOURPASSWORD to download every rating as a spreadsheet.
 //
 // Endpoints:
 //   GET /health                                   → {"ok":true}
@@ -32,6 +34,8 @@
 //   POST /feedback  {"r":1-5,"t":"up to 50 words","v":"5.17","how":"apk|app|ios-app|web"}
 //      → saves one "How am I doing?" rating in the KV namespace FEEDBACK (no access code needed;
 //        5 per day per connection; the IP address is only used, hashed, for that limit and is never stored)
+//   GET /feedback.csv?key=YOURPASSWORD            → downloads all feedback (newest first) as a CSV file for Excel / Google Sheets
+//      (needs Secret FEEDBACK_KEY; a wrong or missing password just gets "Not found")
 
 const LTA_URL = 'https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival';
 const MAX_STOPS = 25;     // Cloudflare free plan allows 50 sub-requests per call
@@ -63,6 +67,11 @@ export default {
     const isFeedback = url.pathname === '/feedback';
     if (request.method !== 'GET' && !(request.method === 'POST' && isFeedback)) return json({ error: 'Method not allowed' }, 405);
     if (!allowOrigin && origin) return json({ error: 'Origin not allowed' }, 403);
+    // 📥 Feedback download – protected by its own password (Secret FEEDBACK_KEY), not the access codes
+    if (url.pathname === '/feedback.csv') {
+      try { return await exportFeedback(url, env); }
+      catch (err) { return json({ error: String(err && err.message || err) }, 502); }
+    }
     // 💬 Feedback needs no access code and no LTA key
     if (isFeedback) {
       if (request.method !== 'POST') return json({ error: 'Use POST' }, 405);
@@ -86,7 +95,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.10', feedback: !!env.FEEDBACK });
+        return json({ ok: true, version: '2.10.1', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -237,6 +246,43 @@ async function saveFeedback(request, env) {
   const entry = { at, r, face: FB_FACES[r], t, v, how };
   await env.FEEDBACK.put('fb:' + at + ' r' + r + ' ' + id, JSON.stringify(entry), { metadata: { r, t: t.slice(0, 80) } });
   return [{ ok: true }, 200];
+}
+
+// ---------- 📥 Feedback download: every "fb:" entry as one CSV file, newest first ----------
+// Free plan: up to 1000 KV operations per request, so the newest 900 ratings are included.
+const FB_EXPORT_MAX = 900;
+async function exportFeedback(url, env) {
+  const notFound = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  if (!env.FEEDBACK || !env.FEEDBACK_KEY) return notFound();
+  if (!(await matchesAny(url.searchParams.get('key') || '', [env.FEEDBACK_KEY]))) return notFound();
+  // list the keys (oldest first, by time in the name), then keep the newest
+  let names = [], cursor;
+  for (let page = 0; page < 20; page++) {
+    const r = await env.FEEDBACK.list({ prefix: 'fb:', cursor });
+    names.push(...r.keys.map(k => k.name));
+    if (r.list_complete || !r.cursor) break;
+    cursor = r.cursor;
+  }
+  names = names.sort().reverse().slice(0, FB_EXPORT_MAX);
+  const rows = [];
+  for (let i = 0; i < names.length; i += 50) {
+    const vals = await Promise.all(names.slice(i, i + 50).map(n => env.FEEDBACK.get(n, 'json').catch(() => null)));
+    vals.forEach(v => { if (v) rows.push(v); });
+  }
+  const HOW = { apk: 'Android app (APK)', app: 'Installed app', 'ios-app': 'iPhone home screen', web: 'Browser' };
+  // quote every cell; a cell starting with = + - @ gets a ' in front so Excel never runs it as a formula
+  const cell = v => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const lines = [['Time (SGT)', 'Face', 'Rating (1-5)', 'Comment', 'App version', 'How opened'].map(cell).join(',')];
+  for (const e of rows) lines.push([e.at, e.face, e.r, e.t, e.v, HOW[e.how] || e.how].map(cell).join(','));
+  const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  return new Response('\ufeff' + lines.join('\r\n') + '\r\n', {     // the BOM makes Excel show emoji and Chinese text properly
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="sgbus3d-feedback-' + day + '.csv"',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex'
+    }
+  });
 }
 
 // If every LTA call failed (e.g. wrong key → 401), report the error instead of an empty result
