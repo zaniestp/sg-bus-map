@@ -8,6 +8,27 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.18 – 13 Dec 2026  (App v5.18 · Worker v2.10.1)
+-------------------------------------------------
+MRT stations & exits on the map
+
+New
+- ⚙ Settings → "🚇 MRT stations & exits on the map" (off by default).
+- Stations: a dot in the line colour from zoom 12 (red NS, green EW,
+  purple NE, orange CC, blue DT, brown TE, grey LRT). Interchanges get a
+  ring in the second line's colour. Names show from zoom 13.5.
+- Exits: yellow tags with the exit letter or number (A, B, 1, 2 …) when
+  zoomed in to street level (zoom 16+).
+- Tap a station: its station card (lines, codes, exits, buses nearby).
+- Tap an exit: "Exit B · Dhoby Ghaut MRT" with the bus stops next to
+  that exit (walk distance and buses), plus 📍 Start here, 🏁 End here
+  and 🚇 Station.
+- A tap right on a station dot or exit tag wins over a bus stop next to
+  it.
+- While it's on, the base map's own train-station icons are hidden so
+  nothing shows twice. The layer hides while on board a bus or train.
+- No Worker change.
+
 Worker v2.10.1 – 10 Dec 2026  (App v5.17 · Worker v2.10.1)
 -----------------------------------------------------------
 Feedback download
