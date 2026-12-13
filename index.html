@@ -233,6 +233,12 @@
   body[data-theme="night"] #stopCard .mine { background: #1d2740; color: #a9c6ff; }
   #toast { position: fixed; left: 50%; top: calc(70px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 50; background: #222; color: #fff; padding: 10px 14px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90vw; }
   #toast.show { opacity: .95; }
+  /* 🟢🟠🔴 platform crowd */
+  .crowdbox .crowdrow { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .crowdbox .crowdrow .jseg { min-width: 44px; text-align: center; }
+  .crowd { font-weight: 600; }
+  .crowd.l { color: #15803d; } .crowd.m { color: #b45309; } .crowd.h { color: #dc2626; } .crowd.na { color: var(--muted); font-weight: 400; }
+  body[data-theme="night"] .crowd.l { color: #4ade80; } body[data-theme="night"] .crowd.m { color: #fbbf24; } body[data-theme="night"] .crowd.h { color: #f87171; }
   /* 💬 "How am I doing?" card */
   #fbCard { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 45; width: min(420px, 94vw); max-width: none; padding: 14px 14px 12px; animation: fbUp .25s ease-out; }
   @keyframes fbUp { from { transform: translate(-50%, 30px); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
@@ -493,7 +499,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.18', APP_DATE = '13 Dec 2026';
+const APP_VERSION = '5.19', APP_DATE = '13 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -5127,7 +5133,9 @@ async function jpLoadLive(codes) {
   } catch {}
 }
 function livePills(code, no) {
-  if (isTrainNo(no)) { const pk = peakHoursNow(), lrt = RAIL.ln[no].lrt; return h('span', { class: 'meta' }, 'trains every ≈ ' + (lrt ? (pk ? '3–5' : '5–8') : (pk ? '2–4' : '5–7')) + ' min'); }
+  if (isTrainNo(no)) { const pk = peakHoursNow(), lrt = RAIL.ln[no].lrt, cw = crowdOf(stnCode(code, no));
+    return h('span', { class: 'meta' }, 'trains every ≈ ' + (lrt ? (pk ? '3–5' : '5–8') : (pk ? '2–4' : '5–7')) + ' min',
+      cw ? h('span', { class: 'crowd ' + cw }, ' · platform ' + CROWD_TXT[cw][0] + ' ' + CROWD_TXT[cw][1].toLowerCase()) : null); }
   const L = PLAN.live[code]; if (!L) return h('span', { class: 'meta' }, '');
   const ts = (L[no] || []).map(t => Math.round((t - Date.now()) / 60000)).filter(m => m >= -1).slice(0, 2);
   return h('span', { class: 'meta' }, ts.length ? ts.map(m => m <= 0 ? 'Arr' : m + ' min').join(' · ') : 'no live time – may not be running');
@@ -5323,7 +5331,7 @@ function openDirections(pre = {}) {
   if (map.getSource('jr-pick')) map.getSource('jr-pick').setData(emptyFC());
   enterMode('plan', '🧭 Directions');
   PLAN.tab = pre.to && PLAN.from ? 'end' : pre.from && !PLAN.to ? 'end' : VIA_KEYS.includes(PLAN.tab) && PLAN.vias.includes(PLAN.tab) ? PLAN.tab : 'start';
-  if (PLAN.rail) loadTrainAlerts();
+  if (PLAN.rail) { loadTrainAlerts(); loadCrowd(); }
   if (pre.to && !pre.to.code) return stopPickStart('to');
   renderPlanForm();
 }
@@ -5589,7 +5597,7 @@ async function planSearch() {
   await new Promise(r => setTimeout(r, 30));
   const stnEnd = [PLAN.fromStop || F.code, PLAN.toStop || T.code].some(isStn);
   if (stnEnd && !PLAN.rail) { PLAN.rail = true; store.set('jpRail', '1'); toast('🚇 MRT turned on – your start or end is a station'); }
-  if (PLAN.rail) await Promise.race([loadTrainAlerts(), new Promise(r => setTimeout(r, 2500))]);
+  if (PLAN.rail) await Promise.race([Promise.all([loadTrainAlerts(), loadCrowd()]), new Promise(r => setTimeout(r, 2500))]);
   const NET = jpNet(), t0 = performance.now();
   const ban = new Set([...avoidAlways(), ...PLAN.tripBan]);
   const fs = PLAN.fromStop || F.code, ts = PLAN.toStop || T.code;
@@ -6565,6 +6573,7 @@ function openStation(id) {
   setPanelKeyed('stn:' + id, panelHead((r.lrtOnly ? '🚈 ' : '🚇 ') + r.label, closeStation),
     h('div', { class: 'row', style: 'margin:2px 0 6px' }, r.lines.filter((k, i, a) => a.findIndex(x => RAIL.lab[x] === RAIL.lab[k] && RAIL.ln[x].n.split(' (')[0] === RAIL.ln[k].n.split(' (')[0]) === i)
       .map(k => h('span', { class: 'jseg', style: 'background:' + RAIL.ln[k].c }, stnCode(id, k) + ' · ' + RAIL.ln[k].n))),
+    crowdBox(r),
     h('div', { class: 'grp' }, 'Exits'),
     stnExitRows(id),
     h('div', { class: 'row' },
@@ -6594,7 +6603,7 @@ function mrtData() {
 function mrtBuild() {
   if (MRT.built || !map.getSource('all-stops')) return MRT.built;
   const D = mrtData(), before = map.getLayer('route-casing') ? 'route-casing' : undefined;
-  map.addSource('mrt-st', { type: 'geojson', data: D.st });
+  map.addSource('mrt-st', { type: 'geojson', data: D.st, promoteId: 'id' });
   map.addSource('mrt-ex', { type: 'geojson', data: D.ex });
   map.addLayer({ id: 'mrt-ex-c', type: 'circle', source: 'mrt-ex', minzoom: 16,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 16, 7.5, 18, 10.5], 'circle-color': '#ffd400',
@@ -6603,6 +6612,12 @@ function mrtBuild() {
     layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10, 18, 13],
               'text-allow-overlap': true, 'text-ignore-placement': true },
     paint: { 'text-color': '#1a1a1a' } }, before);
+  // platform crowd ring behind the dot: green / amber / red (none when there's no reading)
+  map.addLayer({ id: 'mrt-crowd', type: 'circle', source: 'mrt-st', minzoom: 12,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 7.5, 14, 12, 17, 17.5],
+             'circle-color': ['match', ['coalesce', ['feature-state', 'cr'], 0], 3, '#dc2626', 2, '#f59e0b', 1, '#16a34a', '#000000'],
+             'circle-opacity': ['case', ['>', ['coalesce', ['feature-state', 'cr'], 0], 0], 0.9, 0],
+             'circle-pitch-alignment': 'viewport' } }, before);
   map.addLayer({ id: 'mrt-st-c', type: 'circle', source: 'mrt-st', minzoom: 12,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3.5, 14, 6, 17, 9.5],
              'circle-color': ['get', 'c1'],
@@ -6641,7 +6656,8 @@ function mrtApply() {
   if (on) mrtBuild();
   if (MRT.built) {
     const vis = on && state.mode !== 'onboard' && state.mode !== 'train';
-    for (const id of ['mrt-st-c', 'mrt-st-l', 'mrt-ex-c', 'mrt-ex-l']) setLayerVisible(id, vis);
+    for (const id of ['mrt-crowd', 'mrt-st-c', 'mrt-st-l', 'mrt-ex-c', 'mrt-ex-l']) setLayerVisible(id, vis);
+    if (vis) loadCrowd();
   }
   if (on || MRT.baseFilters) mrtBaseIcons(!on);
 }
@@ -6689,6 +6705,51 @@ function openExitCard(r, e) {
     toast(chk.checked ? '🚇 MRT stations on the map – zoom in for exits' : '🚇 MRT stations hidden', 1800);
   };
 })();
+
+// ---------- 🟢🟠🔴 MRT / LRT platform crowd levels (live, LTA, via the Worker's /train-crowd; refreshed every 5 min) ----------
+// One level per platform (per line at an interchange) – not per carriage. Shown on the station card, as a ring round
+// the station dots (🚇 switch on), and next to train legs in a journey plan.
+const CROWD = { d: null, t: 0, p: null };
+const CROWD_TXT = { l: ['🟢', 'Not crowded'], m: ['🟠', 'Busy'], h: ['🔴', 'Crowded'] };
+const CROWD_N = { l: 1, m: 2, h: 3 };
+function loadCrowd(force) {
+  if (!API) return Promise.resolve(null);
+  if (!force && Date.now() - CROWD.t < 240000) return CROWD.p || Promise.resolve(CROWD.d);
+  CROWD.t = Date.now();
+  return CROWD.p = api('/train-crowd').then(d => { if (d && d.levels) { CROWD.d = d; crowdPaint(); } return CROWD.d; })
+    .catch(() => CROWD.d);                                                     // older Worker or no signal: just no crowd info
+}
+const crowdOf = code => (CROWD.d && code && CROWD.d.levels[String(code).toUpperCase()]) || null;
+function crowdAge() {
+  const t = CROWD.d && Date.parse(CROWD.d.asOf || CROWD.d.updated);
+  if (!isFinite(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? 'updated just now' : 'updated ' + m + ' min ago';
+}
+// map rings: the busiest platform at the station decides the colour
+function crowdPaint() {
+  if (!MRT.built || !CROWD.d) return;
+  for (const r of RAIL.st) {
+    const n = Math.max(0, ...r.codes.map(c => CROWD_N[crowdOf(c)] || 0));
+    try { map.setFeatureState({ source: 'mrt-st', id: r.id }, { cr: n }); } catch {}
+  }
+}
+// station card: one line per platform, e.g. "NS24 · North South Line   🟢 Not crowded"
+function crowdBox(r) {
+  const box = h('div', { class: 'crowdbox' });
+  const lines = r.lines.map(k => ({ k, code: stnCode(r.id, k) })).filter((x, i, a) => a.findIndex(y => y.code === x.code) === i);
+  const fill = () => {
+    if (!CROWD.d) { box.replaceChildren(); return; }
+    box.replaceChildren(h('div', { class: 'grp' }, 'Platform crowd now', h('small', { style: 'font-weight:400;color:var(--muted);margin-left:6px' }, crowdAge())),
+      ...lines.map(({ k, code }) => { const cw = crowdOf(code);
+        return h('div', { class: 'crowdrow' }, h('span', { class: 'jseg', style: 'background:' + RAIL.ln[k].c }, code),
+          h('span', { class: 'crowd ' + (cw || 'na') }, cw ? CROWD_TXT[cw][0] + ' ' + CROWD_TXT[cw][1] : '– no reading')); }));
+  };
+  if (CROWD.d) fill(); else box.append(h('div', { class: 'meta', style: 'padding:4px 0' }, '⏳ Checking platform crowds…'));
+  loadCrowd().then(() => { if (box.isConnected || !CROWD.d) fill(); });
+  return box;
+}
+setInterval(() => { if (!document.hidden && mrtOn() && MRT.built && state.mode !== 'onboard' && state.mode !== 'train') loadCrowd(); }, 60000);
 
 // ---------- "I'm on board": a bus (as before) or a train ----------
 function openOnBoardTrain() {

@@ -1,4 +1,4 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.10.1 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts + ACRA business search + feedback)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.11 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
@@ -28,6 +28,8 @@
 //   GET /search?q=520844                          → OneMap address search (postal code, block + street, building name)
 //   GET /lightning                                → NEA lightning strikes in the last 30 min (cached 2 min; uses DATAGOV_KEY if set)
 //   GET /train-alerts                             → LTA MRT/LRT service alerts: disrupted lines + stations (cached 60 s)
+//   GET /train-crowd                              → LTA live platform crowd level for every MRT/LRT station, all lines in one go:
+//      {"asOf":"…","levels":{"NS24":"l","NE6":"m",…}}  l = not crowded, m = busy, h = crowded (LTA updates every 10 min; cached 5 min)
 //   GET /biz?q=goodwill bird 154                  → businesses registered with ACRA (data.gov.sg open data): name, type,
 //      registered street + postal code; live ones only; a block number in the words is matched against the postal code
 //      (cached 1 day; uses Secret DATAGOV_KEY = your data.gov.sg API key for the higher rate limits)
@@ -95,7 +97,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.10.1', feedback: !!env.FEEDBACK });
+        return json({ ok: true, version: '2.11', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -176,6 +178,8 @@ export default {
 
       if (url.pathname === '/train-alerts') return json(await ltaTrainAlerts(env, ctx));
 
+      if (url.pathname === '/train-crowd') return json(await ltaTrainCrowd(env, ctx));
+
       if (url.pathname === '/blocks') {
         if (!env.ONEMAP_EMAIL || !env.ONEMAP_PASSWORD) return json({ error: 'OneMap is not set up on this Worker' }, 501);
         const m = /^(-?\d{1,3}),(-?\d{1,3})$/.exec(url.searchParams.get('cell') || '');
@@ -198,7 +202,7 @@ export default {
         return json(await acraSearch(q, env, ctx));
       }
 
-      return json({ error: 'Not found. Use /arrival, /service-arrivals, /multi-arrival, /buses, /weather, /lightning, /train-alerts, /blocks, /search, /biz, /feedback (POST) or /health' }, 404);
+      return json({ error: 'Not found. Use /arrival, /service-arrivals, /multi-arrival, /buses, /weather, /lightning, /train-alerts, /train-crowd, /blocks, /search, /biz, /feedback (POST) or /health' }, 404);
     } catch (err) {
       return json({ error: String(err && err.message || err) }, 502);
     }
@@ -424,6 +428,42 @@ async function ltaTrainAlerts(env, ctx) {
   };
   ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=60' } })));
   return out;
+}
+
+// ---------- MRT / LRT platform crowd levels (LTA "Platform Crowd Density Real Time") ----------
+// One LTA call per line (11 lines), merged into one small list and cached 5 minutes for everybody.
+const LTA_CROWD_URL = 'https://datamall2.mytransport.sg/ltaodataservice/PCDRealTime';
+const CROWD_LINES = ['NSL', 'EWL', 'CGL', 'NEL', 'CCL', 'CEL', 'DTL', 'TEL', 'BPL', 'SLRT', 'PLRT'];
+let CROWD_MEM = null;
+async function ltaTrainCrowd(env, ctx) {
+  const now = Date.now();
+  if (CROWD_MEM && now - CROWD_MEM.t < 300000) return CROWD_MEM.data;
+  const cache = caches.default, key = new Request(LTA_CROWD_URL + '?all=1');
+  const hit = await cache.match(key).catch(() => null);
+  if (hit) { const data = await hit.json(); CROWD_MEM = { t: now, data }; return data; }
+  const results = await Promise.allSettled(CROWD_LINES.map(async line => {
+    const res = await fetch(LTA_CROWD_URL + '?TrainLine=' + line, { headers: { AccountKey: env.LTA_KEY, accept: 'application/json' } });
+    if (!res.ok) throw new Error('LTA responded ' + res.status);
+    const d = await res.json();
+    return Array.isArray(d.value) ? d.value : [];
+  }));
+  allOrError(results);
+  const levels = {}; let asOf = '';
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue;
+    for (const x of r.value) {
+      const code = String(x.Station || x.StationCode || '').trim().toUpperCase();
+      const lv = String(x.CrowdLevel || '').trim().toLowerCase();
+      if (!code || !['l', 'm', 'h'].includes(lv)) continue;              // "NA" = no reading
+      levels[code] = lv;
+      const t = String(x.StartTime || '');
+      if (t > asOf) asOf = t;
+    }
+  }
+  const data = { updated: new Date(now).toISOString(), asOf: asOf || null, levels };
+  CROWD_MEM = { t: now, data };
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' } })).catch(() => {}));
+  return data;
 }
 
 // ---------- OneMap block numbers ----------
