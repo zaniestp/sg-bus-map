@@ -8,6 +8,24 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.21 – 13 Dec 2026  (App v5.21 · Worker v2.11)
+-----------------------------------------------
+New stations: Bedok South, Sungei Bedok, Xilin
+
+New
+- TE30 Bedok South, TE31/DT37 Sungei Bedok (Thomson-East Coast / Downtown
+  interchange) and DT36 Xilin are in the app. The brown line now runs
+  … Bayshore → Bedok South → Sungei Bedok; the blue line … Expo → Xilin →
+  Sungei Bedok.
+- Until they open (26 Dec 2026, 12 pm) they show greyed out with
+  "opens 26 Dec, 12 pm", their card says so, and journey plans leave them
+  out. From then they work like any station – no update needed (the app
+  picks it up the next time it's opened).
+- No exits yet (no open exit data); the monthly station check adds them
+  when the data has them.
+- Monthly station check: a station that isn't in the open data yet is now
+  kept instead of being dropped.
+
 v5.20 – 13 Dec 2026  (App v5.20 · Worker v2.11)
 -----------------------------------------------
 MRT stations look like the LTA map
