@@ -8,6 +8,24 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.20 – 13 Dec 2026  (App v5.20 · Worker v2.11)
+-----------------------------------------------
+MRT stations look like the LTA map
+
+Changed
+- 🚇 MRT stations & exits is now ON by default (if you switched it off
+  before, it stays off).
+- From zoom 14 each station shows a joined code badge in its line
+  colours, e.g. [EW16 | NE3 | TE17], with the name under it. Zoomed out
+  it stays a small coloured dot. Where stations are close together, some
+  badges wait until you zoom in so nothing overlaps.
+- Platform crowd is now a person icon above the badge, like LTA's:
+  green = not crowded, amber = busy, red = crowded, grey "!" = no data.
+  It replaces the coloured ring.
+- With the switch on, the base map's blue train and station-entrance
+  (escalator) icons are hidden; the app's yellow exit tags replace them.
+- Tapping a badge opens the station card, as before.
+
 v5.19 – 13 Dec 2026  (App v5.19 · Worker v2.11)
 -----------------------------------------------
 Live MRT / LRT platform crowds

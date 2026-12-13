@@ -440,7 +440,7 @@
     <label class="check big" style="margin-top:10px"><input type="checkbox" id="notifChk"> 🔔 Stop alerts as notifications when I'm in another app</label>
     <div class="row" style="margin-top:10px;align-items:center"><label class="check big" style="flex:1;margin:0"><input type="checkbox" id="compassChk"> 🧭 Show compass</label>
       <button class="btn" id="compassReset" style="flex:none">Reset position</button></div>
-    <label class="check big" style="margin-top:10px"><input type="checkbox" id="mrtChk"> 🚇 MRT stations &amp; exits on the map</label>
+    <label class="check big" style="margin-top:10px"><input type="checkbox" id="mrtChk" checked> 🚇 MRT stations &amp; exits on the map</label>
     <label class="check big" style="margin-top:10px"><input type="checkbox" id="fxChk"> Day and night effects (rooftop birds, nightjars)</label>
     <div class="sub" style="margin-top:8px">Bird frequency · <b id="birdFreqTxt"></b></div>
     <input type="range" id="birdFreq" min="0" max="100" step="10" style="width:100%" aria-label="How often birds appear">
@@ -499,7 +499,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.19', APP_DATE = '13 Dec 2026';
+const APP_VERSION = '5.20', APP_DATE = '13 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -6584,26 +6584,66 @@ function openStation(id) {
 }
 function closeStation() { if (map.getSource('jr-pick')) map.getSource('jr-pick').setData(emptyFC()); hidePanel(); }
 
-// ---------- 🚇 MRT / LRT stations & exits on the map (⚙ switch, off by default) ----------
-// Stations: a dot in the line colour (interchanges get a ring in the second line's colour), names from zoom 14.
+// ---------- 🚇 MRT / LRT stations & exits on the map (⚙ switch, on by default since v5.20) ----------
+// Zoomed out: a dot in the line colour (interchanges ringed in the second colour). From zoom 14: an LTA-style code badge
+// [EW16|NE3|TE17] in line colours with the name under it and a crowd person icon above it.
 // Exits: yellow tags with the exit letter/number from zoom 16. Tap a station → its card; tap an exit → the bus stops next to it.
 // While it's on, the base map's own train-station icons are hidden so nothing shows twice.
 const MRT = { built: false, baseFilters: null };
-const mrtOn = () => store.get('mrtOn') === '1';
+const mrtOn = () => store.get('mrtOn') !== '0';             // v5.20: on unless you've switched it off
+// the line codes of a station, one per line (EW16, NE3, TE17), each with its line colour
+const mrtSegs = r => r.lines.map(k => ({ code: stnCode(r.id, k), c: RAIL.ln[k].c })).filter((x, i, a) => a.findIndex(y => y.code === x.code) === i);
 function mrtData() {
   const st = [], ex = [];
   for (const r of RAIL.st) {
     const cols = [...new Set(r.lines.map(k => RAIL.ln[k].c))];
+    const cr = typeof crowdOf === 'function' && CROWD.d ? (['', 'l', 'm', 'h'][Math.max(0, ...r.codes.map(c => CROWD_N[crowdOf(c)] || 0))] || 'na') : 'none';
     st.push({ type: 'Feature', geometry: { type: 'Point', coordinates: r.ll },
-      properties: { id: r.id, name: r.name, c1: cols[0] || '#748477', c2: cols[1] || '#ffffff', ic: cols.length > 1 } });
+      properties: { id: r.id, name: r.name, c1: cols[0] || '#748477', c2: cols[1] || '#ffffff', ic: cols.length > 1, cr } });
     for (const e of r.exits) ex.push({ type: 'Feature', geometry: { type: 'Point', coordinates: e.ll }, properties: { id: r.id, n: e.n } });
   }
   return { st: { type: 'FeatureCollection', features: st }, ex: { type: 'FeatureCollection', features: ex } };
 }
+// draw a joined code badge like the LTA map: [EW16|NE3|TE17] in line colours, white text, white edge
+function mrtBadgeImage(r) {
+  const S = 2, H = 20 * S, pad = 5 * S, edge = 1.5 * S, rad = 5 * S, segs = mrtSegs(r);
+  const cv = document.createElement('canvas'), g = cv.getContext('2d');
+  const font = '700 ' + (12.5 * S) + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  g.font = font;
+  const ws = segs.map(x => Math.ceil(g.measureText(x.code).width) + pad * 2), W = ws.reduce((a, b) => a + b, 0);
+  cv.width = W + edge * 2; cv.height = H + edge * 2;
+  const rr = (x, y, w, hh, rad) => { g.beginPath(); g.moveTo(x + rad, y); g.arcTo(x + w, y, x + w, y + hh, rad); g.arcTo(x + w, y + hh, x, y + hh, rad); g.arcTo(x, y + hh, x, y, rad); g.arcTo(x, y, x + w, y, rad); g.closePath(); };
+  g.fillStyle = '#ffffff'; rr(0, 0, cv.width, cv.height, rad + edge); g.fill();
+  g.save(); rr(edge, edge, W, H, rad); g.clip();
+  let x = edge;
+  segs.forEach((sg, i) => { g.fillStyle = sg.c; g.fillRect(x, edge, ws[i] + 1, H); x += ws[i]; });
+  g.restore();
+  g.font = font; g.fillStyle = '#ffffff'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  x = edge; segs.forEach((sg, i) => { g.fillText(sg.code, x + ws[i] / 2, edge + H / 2 + S); x += ws[i]; });
+  return { width: cv.width, height: cv.height, data: g.getImageData(0, 0, cv.width, cv.height).data };
+}
+// crowd person icons like LTA's: one coloured person in front of two grey ones (l / m / h), or a grey "!" for no data
+function mrtCrowdImage(col, bang) {
+  const S = 2, W = 26 * S, H = 18 * S, cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  const person = (cx, c, a) => {
+    g.globalAlpha = a; g.fillStyle = c; g.strokeStyle = '#ffffff'; g.lineWidth = 1.2 * S;
+    g.beginPath(); g.arc(cx, 4 * S, 3.2 * S, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(cx - 4.2 * S, 17 * S); g.lineTo(cx - 4.2 * S, 11 * S); g.arcTo(cx - 4.2 * S, 7.8 * S, cx, 7.8 * S, 3 * S); g.arcTo(cx + 4.2 * S, 7.8 * S, cx + 4.2 * S, 11 * S, 3 * S); g.lineTo(cx + 4.2 * S, 17 * S); g.closePath(); g.fill(); g.stroke();
+  };
+  person(19 * S, '#b8bec9', 1); person(14 * S, '#b8bec9', 1); person(8 * S, col, 1);
+  if (bang) { g.globalAlpha = 1; g.fillStyle = '#111827'; g.font = '900 ' + (11 * S) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 8 * S, 11.5 * S); }
+  return { width: W, height: H, data: g.getImageData(0, 0, W, H).data };
+}
 function mrtBuild() {
   if (MRT.built || !map.getSource('all-stops')) return MRT.built;
   const D = mrtData(), before = map.getLayer('route-casing') ? 'route-casing' : undefined;
-  map.addSource('mrt-st', { type: 'geojson', data: D.st, promoteId: 'id' });
+  try {
+    for (const r of RAIL.st) if (!map.hasImage('mrtb-' + r.id)) map.addImage('mrtb-' + r.id, mrtBadgeImage(r), { pixelRatio: 2 });
+    const P = { l: ['#16a34a'], m: ['#f59e0b'], h: ['#dc2626'], na: ['#9ca3af', true] };
+    for (const k in P) if (!map.hasImage('mrtp-' + k)) map.addImage('mrtp-' + k, mrtCrowdImage(P[k][0], P[k][1]), { pixelRatio: 2 });
+  } catch (e) { console.warn('MRT badges', e); }
+  map.addSource('mrt-st', { type: 'geojson', data: D.st });
   map.addSource('mrt-ex', { type: 'geojson', data: D.ex });
   map.addLayer({ id: 'mrt-ex-c', type: 'circle', source: 'mrt-ex', minzoom: 16,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 16, 7.5, 18, 10.5], 'circle-color': '#ffd400',
@@ -6612,29 +6652,35 @@ function mrtBuild() {
     layout: { 'text-field': ['get', 'n'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 16, 10, 18, 13],
               'text-allow-overlap': true, 'text-ignore-placement': true },
     paint: { 'text-color': '#1a1a1a' } }, before);
-  // platform crowd ring behind the dot: green / amber / red (none when there's no reading)
-  map.addLayer({ id: 'mrt-crowd', type: 'circle', source: 'mrt-st', minzoom: 12,
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 7.5, 14, 12, 17, 17.5],
-             'circle-color': ['match', ['coalesce', ['feature-state', 'cr'], 0], 3, '#dc2626', 2, '#f59e0b', 1, '#16a34a', '#000000'],
-             'circle-opacity': ['case', ['>', ['coalesce', ['feature-state', 'cr'], 0], 0], 0.9, 0],
-             'circle-pitch-alignment': 'viewport' } }, before);
-  map.addLayer({ id: 'mrt-st-c', type: 'circle', source: 'mrt-st', minzoom: 12,
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3.5, 14, 6, 17, 9.5],
+  // zoomed out: small dots in the line colour (interchanges ringed in the second colour), names from 13
+  map.addLayer({ id: 'mrt-st-c', type: 'circle', source: 'mrt-st', minzoom: 11, maxzoom: 14,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 12, 3.5, 14, 6],
              'circle-color': ['get', 'c1'],
              'circle-stroke-color': ['case', ['get', 'ic'], ['get', 'c2'], '#ffffff'],
-             'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, ['case', ['get', 'ic'], 2, 1.5], 17, ['case', ['get', 'ic'], 4, 2.5]],
+             'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'ic'], 1.5, 1], 14, ['case', ['get', 'ic'], 3, 2]],
              'circle-pitch-alignment': 'viewport' } }, before);
-  map.addLayer({ id: 'mrt-st-l', type: 'symbol', source: 'mrt-st', minzoom: 13.5,
-    layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 11, 17, 13.5],
-              'text-anchor': 'top', 'text-offset': [0, 0.9], 'text-max-width': 9, 'text-optional': true },
+  map.addLayer({ id: 'mrt-st-l', type: 'symbol', source: 'mrt-st', minzoom: 13, maxzoom: 14,
+    layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 11,
+              'text-anchor': 'top', 'text-offset': [0, 0.8], 'text-max-width': 9, 'text-optional': true },
     paint: { 'text-color': '#1f2937', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } }, before);
-  for (const id of ['mrt-st-c', 'mrt-ex-c']) {
+  // zoomed in: the code badge with the name under it, and the crowd people above it
+  map.addLayer({ id: 'mrt-badge', type: 'symbol', source: 'mrt-st', minzoom: 14,
+    layout: { 'icon-image': ['concat', 'mrtb-', ['get', 'id']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.85, 17, 1.1],
+              'icon-padding': 1, 'symbol-sort-key': ['case', ['get', 'ic'], 0, 1],
+              'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11.5, 17, 14],
+              'text-anchor': 'top', 'text-offset': [0, 1.1], 'text-max-width': 9, 'text-optional': true },
+    paint: { 'text-color': '#111827', 'text-halo-color': '#ffffff', 'text-halo-width': 1.8 } }, before);
+  map.addLayer({ id: 'mrt-crowd', type: 'symbol', source: 'mrt-st', minzoom: 14, filter: ['!=', ['get', 'cr'], 'none'],
+    layout: { 'icon-image': ['concat', 'mrtp-', ['get', 'cr']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 1.15, 17, 1.4],
+              'icon-anchor': 'bottom', 'icon-offset': [0, -10], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+    paint: {} }, before);
+  for (const id of ['mrt-st-c', 'mrt-badge', 'mrt-ex-c']) {
     map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
     map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
   }
   return (MRT.built = true);
 }
-// hide / bring back the base map's own railway-station icons (OpenMapTiles "poi" with class railway)
+// hide / bring back the base map's own train-station and station-entrance icons (OpenMapTiles "poi" class railway / entrance)
 function mrtBaseIcons(show) {
   let layers = []; try { layers = map.getStyle().layers.filter(l => l['source-layer'] === 'poi' && l.type === 'symbol'); } catch { return; }
   if (!MRT.baseFilters) { MRT.baseFilters = {}; for (const l of layers) MRT.baseFilters[l.id] = l.filter === undefined ? null : l.filter; }
@@ -6643,7 +6689,8 @@ function mrtBaseIcons(show) {
     if (f0 === undefined) continue;
     if (show) { try { map.setFilter(l.id, f0); } catch {} continue; }
     // the style may use old-style or expression filters – try the matching form, keep whichever MapLibre accepts
-    const tries = f0 ? [['all', f0, ['!=', 'class', 'railway']], ['all', f0, ['!=', ['get', 'class'], 'railway']]] : [['!=', ['get', 'class'], 'railway']];
+    const ex = ['!', ['in', ['get', 'class'], ['literal', ['railway', 'entrance']]]];
+    const tries = f0 ? [['all', f0, ['!in', 'class', 'railway', 'entrance']], ['all', f0, ex]] : [ex];
     for (const f of tries) {
       try { map.setFilter(l.id, f); } catch { continue; }
       if (JSON.stringify(map.getFilter(l.id)) === JSON.stringify(f)) break;
@@ -6656,7 +6703,7 @@ function mrtApply() {
   if (on) mrtBuild();
   if (MRT.built) {
     const vis = on && state.mode !== 'onboard' && state.mode !== 'train';
-    for (const id of ['mrt-crowd', 'mrt-st-c', 'mrt-st-l', 'mrt-ex-c', 'mrt-ex-l']) setLayerVisible(id, vis);
+    for (const id of ['mrt-crowd', 'mrt-st-c', 'mrt-st-l', 'mrt-badge', 'mrt-ex-c', 'mrt-ex-l']) setLayerVisible(id, vis);
     if (vis) loadCrowd();
   }
   if (on || MRT.baseFilters) mrtBaseIcons(!on);
@@ -6665,11 +6712,11 @@ function mrtApply() {
 function mrtAt(p, pad = 12) {
   if (!MRT.built || !mrtOn() || state.mode !== 'browse') return false;
   let feats = [];
-  try { feats = map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers: ['mrt-ex-c', 'mrt-st-c'] }); } catch {}
+  try { feats = map.queryRenderedFeatures([[p.x - pad, p.y - pad], [p.x + pad, p.y + pad]], { layers: ['mrt-ex-c', 'mrt-st-c', 'mrt-badge'] }); } catch {}
   if (!feats.length) return false;
   const f = feats.map(f => { const q = map.project(f.geometry.coordinates); return { f, d: Math.hypot(q.x - p.x, q.y - p.y) - (f.layer.id === 'mrt-ex-c' ? 3 : 0) }; })
     .sort((a, b) => a.d - b.d)[0].f;
-  if (f.layer.id === 'mrt-st-c') { closeAddrCard(); openStation(f.properties.id); return true; }
+  if (f.layer.id !== 'mrt-ex-c') { closeAddrCard(); openStation(f.properties.id); return true; }
   const r = RAIL.by[f.properties.id], e = r && r.exits.find(x => x.n === String(f.properties.n));
   if (!e) return false;
   openExitCard(r, e);
@@ -6707,8 +6754,8 @@ function openExitCard(r, e) {
 })();
 
 // ---------- 🟢🟠🔴 MRT / LRT platform crowd levels (live, LTA, via the Worker's /train-crowd; refreshed every 5 min) ----------
-// One level per platform (per line at an interchange) – not per carriage. Shown on the station card, as a ring round
-// the station dots (🚇 switch on), and next to train legs in a journey plan.
+// One level per platform (per line at an interchange) – not per carriage. Shown on the station card, as a person icon
+// above the station badge (🚇 switch on), and next to train legs in a journey plan.
 const CROWD = { d: null, t: 0, p: null };
 const CROWD_TXT = { l: ['🟢', 'Not crowded'], m: ['🟠', 'Busy'], h: ['🔴', 'Crowded'] };
 const CROWD_N = { l: 1, m: 2, h: 3 };
@@ -6726,13 +6773,10 @@ function crowdAge() {
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
   return m < 1 ? 'updated just now' : 'updated ' + m + ' min ago';
 }
-// map rings: the busiest platform at the station decides the colour
+// map: the person icon above each station badge – the busiest platform at the station decides the colour
 function crowdPaint() {
   if (!MRT.built || !CROWD.d) return;
-  for (const r of RAIL.st) {
-    const n = Math.max(0, ...r.codes.map(c => CROWD_N[crowdOf(c)] || 0));
-    try { map.setFeatureState({ source: 'mrt-st', id: r.id }, { cr: n }); } catch {}
-  }
+  try { map.getSource('mrt-st').setData(mrtData().st); } catch {}
 }
 // station card: one line per platform, e.g. "NS24 · North South Line   🟢 Not crowded"
 function crowdBox(r) {
