@@ -1,0 +1,41 @@
+# SG Bus Map – checks the MRT / LRT station data once a month and opens a pull request if anything changed.
+# Source: github.com/cheeaun/sgraildata (open data). Nothing goes live until you merge the pull request.
+# Actions tab → "Check MRT station data" → Run workflow, to run it now.
+# Needs (once): Settings → Actions → General → Workflow permissions →
+#   "Read and write permissions" AND tick "Allow GitHub Actions to create and approve pull requests".
+name: Check MRT station data
+on:
+  schedule:
+    - cron: '17 3 5 * *'      # 5th of every month, 11:17 am Singapore time
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Compare the station list with sgraildata
+        run: node tools/build-rail.mjs
+      - name: Open a pull request (only if something changed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(cat rail-changed.txt)" != "yes" ]; then echo "No station changes – nothing to do."; exit 0; fi
+          BR="rail-update-$(date -u +%Y%m%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BR"
+          git add index.html sw.js CHANGELOG.txt
+          git commit -m "Update MRT / LRT station data (automatic)"
+          git push -f origin "$BR"
+          { echo "The monthly check found changes in the MRT / LRT station data (sgraildata)."; echo;
+            cat tools/rail-report.md; echo;
+            echo "Merge to put them in the app (users get the usual 🔄 New version ready)."; echo "If a line says ⚠, ask Claude to finish it before merging."; } > pr.md
+          gh pr create --base main --head "$BR" --title "MRT station data update ($(date -u +%d %b %Y))" --body-file pr.md \
+            || gh pr edit "$BR" --body-file pr.md
