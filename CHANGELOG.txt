@@ -8,6 +8,27 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.19 – 13 Dec 2026  (App v5.19 · Worker v2.11)
+-----------------------------------------------
+Live MRT / LRT platform crowds
+
+New
+- Live platform crowd level from LTA (updates every 10 minutes):
+  🟢 Not crowded · 🟠 Busy · 🔴 Crowded. It is for the whole platform
+  (one per line at an interchange), not per carriage.
+- Station card: "Platform crowd now" with one row per line platform and
+  "updated x min ago". "– no reading" when LTA has none.
+- Map (🚇 switch on): a green / amber / red ring round each station dot,
+  coloured by its busiest platform; refreshed every 5 minutes while the
+  map is open.
+- Journey plan: train legs show the crowd level of the platform you
+  board at, e.g. "trains every ≈ 5–7 min · platform 🟠 busy".
+
+Worker v2.11
+- New GET /train-crowd: asks LTA's Platform Crowd Density Real Time for
+  all 11 lines at once and returns one small list for every station
+  (cached 5 minutes for everybody). /health reports 2.11.
+
 v5.18 – 13 Dec 2026  (App v5.18 · Worker v2.10.1)
 -------------------------------------------------
 MRT stations & exits on the map
