@@ -499,7 +499,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.21', APP_DATE = '13 Dec 2026';
+const APP_VERSION = '5.22', APP_DATE = '13 Dec 2026';
 loadPlaces();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1055,9 +1055,12 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
     const out = (parts, rule) => { parts.why = why + ' → ' + rule; parts.src = rule; return parts; };
     // only what the map shows IN this building (or a mapped mall/retail area or school grounds) – nothing guessed from
     // what's nearby. Official lists (HDB, MOE, URA via places.json) are applied afterwards and take priority.
-    if (f.school || t.school) { const r = out([{ b, h, cat: 'school' }], 'Map: school pin inside'); r.name = t.schoolName; r.ground = f.schoolRing; return r; }
+    // v5.22: a school pin inside a shopping centre (a mall / retail area, or 3+ shops) is a tuition or enrichment
+    // centre – the building stays Shopping. Real schools don't have shops inside; MOE-listed schools still win later.
+    const shopping = t.mall || t.retail || t.shop >= 3;
+    if ((f.school || t.school) && !shopping) { const r = out([{ b, h, cat: 'school' }], 'Map: school pin inside'); r.name = t.schoolName; r.ground = f.schoolRing; return r; }
     if (f.schoolRing) { const r = out([{ b, h, cat: 'school' }], 'Map: inside school grounds'); r.ground = f.schoolRing; return r; }
-    if (t.mall || t.retail || t.shop >= 3) return out([{ b, h, cat: 'shop' }], 'Map: shopping centre');
+    if (shopping) return out([{ b, h, cat: 'shop' }], t.school ? 'Map: shopping centre (the school pin inside is a tuition / enrichment centre)' : 'Map: shopping centre');
     if (f.food && f.food >= f.shop) return out([{ b, h, cat: 'food' }], 'Map: food outlets inside');
     if (f.shop) return out([{ b, h, cat: 'shop' }], 'Map: shops inside');
     return out([{ b, h, cat: 'other' }], 'No official information');
