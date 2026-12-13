@@ -26,6 +26,12 @@ New
 - Monthly station check: a station that isn't in the open data yet is now
   kept instead of being dropped.
 
+Manual (README.md, 13 Dec 2026)
+- Updated to App v5.21 · Worker v2.11: new sections "🚇 MRT stations on
+  the map and platform crowds", "💬 Feedback" and "For the app owner"
+  (reading / downloading feedback, the monthly station check, keys);
+  station card, exit card and journey-plan crowd info; two new tips.
+
 v5.20 – 13 Dec 2026  (App v5.20 · Worker v2.11)
 -----------------------------------------------
 MRT stations look like the LTA map

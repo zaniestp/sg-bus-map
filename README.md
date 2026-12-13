@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.16 · Worker v2.9** (updated 8 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.21 · Worker v2.11** (updated 13 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -24,8 +24,11 @@ It works in any modern phone or computer browser. You can also install it on you
 7. [I'm on board – bus or train](#7-im-on-board--bus-or-train)
 8. [Favourites and saved routes](#8-favourites-and-saved-routes)
 9. [Map extras – buildings, weather, birds and sounds](#9-map-extras--buildings-weather-birds-and-sounds)
-10. [Tips and troubleshooting](#10-tips-and-troubleshooting)
-11. [Credits](#11-credits)
+10. [🚇 MRT stations on the map and platform crowds](#10--mrt-stations-on-the-map-and-platform-crowds)
+11. [💬 Feedback – "How am I doing?"](#11--feedback--how-am-i-doing)
+12. [Tips and troubleshooting](#12-tips-and-troubleshooting)
+13. [Credits](#13-credits)
+14. [For the app owner](#14-for-the-app-owner)
 
 ---
 
@@ -136,8 +139,13 @@ Buses that aren't running right now are shown faded at the bottom, unless you've
 
 **MRT / LRT station:** the station card shows:
 - its lines and codes, e.g. `NS9 · North South Line`, `TE2 · Thomson-East Coast Line`,
+- **Platform crowd now** – one line per platform, e.g. `NS24 🟢 Not crowded`, `NE6 🔴 Crowded`, with how long ago it was updated (see [platform crowds](#10--mrt-stations-on-the-map-and-platform-crowds)),
 - every **exit**, with the bus stops next to it and their buses. Tap an exit to zoom to it,
 - **🧭 Directions here**, **🧭 From here** and **☆ Save**.
+
+A station that hasn't opened yet shows **🚧 Opens 26 Dec, 12 pm** (for example) instead of the crowd, and journeys don't use it until then.
+
+**Station exit:** with the 🚇 map layer on, tap a yellow exit tag (A, B, 1, 2 …) on the map. The card shows *Exit B · Dhoby Ghaut MRT*, the bus stops next to that exit with walking distance and their buses, and **📍 Start here**, **🏁 End here** and **🚇 Station**.
 
 ---
 
@@ -195,7 +203,7 @@ The card also shows the time, roughly when you'll arrive, the walking time and w
 Tap a route to see every step:
 - where to walk, and which **station exit** to use,
 - where to board, how many stops or stations, which direction the train is going ("towards Marina South Pier"), and where to get off,
-- live times for the buses,
+- live times for the buses; for trains, how often they come and **how crowded the platform is** where you board, e.g. *trains every ≈ 5–7 min · platform 🟠 busy*,
 - your own walking notes for the destination, if you've saved any (see [Favourites](#8-favourites-and-saved-routes)).
 
 ### The route on the map
@@ -359,7 +367,48 @@ All of these are in ⚙ Settings.
 
 ---
 
-## 10. Tips and troubleshooting
+## 10. 🚇 MRT stations on the map and platform crowds
+
+**Switch:** ⚙ → **🚇 MRT stations & exits on the map**. It's on unless you switch it off.
+
+| Zoom | What you see |
+|---|---|
+| Whole island | A small dot in the line colour for each station. Interchanges have a ring in the second line's colour |
+| A few streets (zoom 14+) | A station **code badge** in line colours, like the LTA map – e.g. `EW16 \| NE3 \| TE17` for Outram Park – with the name under it and a **crowd person icon** above it |
+| Street level (zoom 16+) | Yellow **exit tags** (A, B, 1, 2 …) at every exit |
+
+Where stations are close together, some badges wait until you zoom in so they don't overlap. While the switch is on, the map's own blue train and escalator icons are hidden, so nothing shows twice. The layer hides while you're on board.
+
+- **Tap a badge or dot** → the station card (lines, platform crowd, exits, directions).
+- **Tap an exit tag** → the bus stops next to that exit, with **📍 Start here** / **🏁 End here** for a journey.
+- **Not open yet?** A new station shows a **grey** badge with its opening time, e.g. *Sungei Bedok (opens 26 Dec, 12 pm)*. From that time it turns into a normal station the next time you open the app.
+
+**Platform crowds** come live from LTA and are updated about every 10 minutes:
+
+| Icon | Meaning |
+|---|---|
+| 🟢 green person | Not crowded |
+| 🟠 amber person | Busy |
+| 🔴 red person | Crowded |
+| grey person with **!** | No reading right now |
+
+It's for the **whole platform** of that line (an interchange has one per line) – not for a carriage, so it can't tell you which carriage is emptiest. On the map, a station shows its busiest platform. You also see it on the station card and next to each train in a journey plan.
+
+---
+
+## 11. 💬 Feedback – "How am I doing?"
+
+Now and then a small card asks **"How am I doing?"** with 5 faces: 😞 Bad · 🙁 Not good · 😐 OK · 🙂 Good · 😍 Love it.
+
+- 😞 or 🙁 opens a box – *"What went wrong?"* – for up to **50 words** (a counter shows how many). Tap **Send**, or **Skip** to send just the face.
+- 😐, 🙂 or 😍 says thanks, with an optional **✍️ Add a comment**. Leave it and the card closes by itself.
+- **When it asks:** at about the 5th, 10th and 15th time you open the app, then every 12–17 times. Only on the plain map – never during a trip or journey. It stops after you've sent 7 ratings, or straight away with **Don't ask again**. **Not now** just skips this time.
+- **Any time:** ⚙ → **💬 Send feedback**.
+- **What's sent:** the face, your comment, the app version, and whether you use the Android app, the installed app or a browser. **No location, no name, no ID.** Please don't type names or phone numbers. With no signal, it's sent later.
+
+---
+
+## 12. Tips and troubleshooting
 
 | Problem | Try this |
 |---|---|
@@ -373,6 +422,8 @@ All of these are in ⚙ Settings.
 | Route on the map is hard to follow | Tap a step in the list to zoom to it. Tap the time at the top for the whole trip |
 | Location not found | Allow location for your browser (or the installed app) in the phone settings, then tap ◎ |
 | Train position wrong | Tap the station you're at in the train view |
+| No MRT badges on the map | ⚙ → tick **🚇 MRT stations & exits on the map**, then zoom in. Badges show from zoom 14, exits from zoom 16 |
+| Platform crowd says "– no reading" | LTA has no reading for that platform right now (common on LRT and for new stations). Try again later |
 | A bus in a saved route has changed | Open the route and tap the leg marked ⚠ → Swap |
 | Route seems odd | Times are estimates. Try ⚡ / 🔁 / 🚶 or edit the route |
 
@@ -380,11 +431,11 @@ Keep the screen on during a trip. The app tries to stop the phone from sleeping 
 
 ---
 
-## 11. Credits
+## 13. Credits
 
 Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 
-- Bus arrivals and train alerts: LTA DataMall
+- Bus arrivals, train alerts and platform crowds: LTA DataMall
 - Addresses and buildings: OneMap / SLA
 - Building use: HDB Property Information, MOE school list and URA dwelling units (data.gov.sg)
 - Businesses: Entities Registered with ACRA (data.gov.sg, Open Data Licence) and OpenStreetMap (Photon search)
@@ -394,4 +445,24 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.16 · Worker v2.9**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.21 · Worker v2.11**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+
+---
+
+## 14. For the app owner
+
+These notes are for whoever runs the app and its Cloudflare Worker. Users can skip this.
+
+**Reading feedback**
+- Cloudflare dashboard → **Storage & Databases → Workers KV → FEEDBACK → KV Pairs**. Type `fb:` in *Search keys by prefix*. Each name is the time and the face, e.g. `fb:2026-12-10 17:30:05 r2 a1b2c3` (`r1` = 😞 … `r5` = 😍); open it for the comment, app version and how the app was opened. Keys starting `rl:` are the daily limit (5 per connection per day) and delete themselves.
+- **Download everything as a spreadsheet:** open `https://sg-bus-proxy.zanyzanzen.workers.dev/feedback.csv?key=` followed by your feedback password (the Cloudflare secret `FEEDBACK_KEY`). Newest first. A wrong password just shows "Not found". Never share the full link.
+
+**Monthly MRT station check**
+- On the 5th of each month GitHub compares the app's station list with the open data (sgraildata). If anything changed – a new station, renamed code, new exits – it opens a **pull request** with a short report. Nothing changes until you merge it. A line marked **⚠** needs a person to finish it first.
+- Run it any time: **Actions → Check MRT station data → Run workflow**.
+- One-time setting: **Settings → Actions → General → Workflow permissions → Read and write permissions**, and tick **Allow GitHub Actions to create and approve pull requests**.
+- Big openings are announced before the open data catches up – those can be added by hand with an opening time, as done for Bedok South, Sungei Bedok and Xilin.
+
+**Bus stops and routes** update by themselves (loaded live from sgbusdata). **Building data** (places.json) rebuilds on the 3rd of each month.
+
+**Keys:** only the data.gov.sg key (`DATAGOV_KEY`) has an expiry date – data.gov.sg emails 3 months, 1 month, 3 weeks and 1 week before. Make a new key and paste it into the Cloudflare secret. The LTA key, OneMap login, access codes and feedback password don't expire; if you change your OneMap password, update `ONEMAP_PASSWORD` too.
