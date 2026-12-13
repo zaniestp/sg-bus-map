@@ -4,7 +4,8 @@
 // What it does:
 //   • downloads sg-rail.geojson from github.com/cheeaun/sgraildata (stations + exits, open data)
 //   • keeps every station the app already knows in the same order (so line lists stay valid),
-//     updates names, positions and exits, and adds new stations at the end
+//     updates names, positions and exits, and adds new stations at the end; a station that isn't in the data
+//     (e.g. added by hand before the data caught up) is kept as it is
 //   • rebuilds the straight lines (NS, EW, NE, DT, TE) in code order, e.g. … TE29, TE30, TE31
 //   • leaves the loop lines (Circle Line, Changi Airport branch, LRT loops) as they are – if one of
 //     them gains or loses a station, it says so in the report so a person can check it
@@ -73,7 +74,7 @@ function pickExits(list, oldStr) {
 if (src.size < 150) throw new Error('Only ' + src.size + ' stations in sgraildata – looks wrong, stopping');
 
 // ---- merge: keep the old order, update, append new ones ----
-const report = { added: [], removed: [], renamed: [], moved: [], exits: [], manual: [] };
+const report = { added: [], kept: [], renamed: [], moved: [], exits: [], manual: [] };
 const byCode = new Map();                                // any single code → src station
 for (const st of src.values()) for (const c of st.codes.split(' ')) byCode.set(c, st);
 const used = new Set();
@@ -83,7 +84,8 @@ old.st.forEach(([name, codes, lng, lat, ex], i) => {
   // the same station in sgraildata: same codes, or any shared code (codes can change, e.g. CE1 → CC34)
   let s = src.get(codes);
   if (!s) s = codes.split(' ').map(c => byCode.get(c)).find(Boolean);
-  if (!s || used.has(s.codes)) { report.removed.push(name + ' (' + codes + ')'); oldIndexToNew[i] = -1; return; }
+  // not in the data: keep it (it may have been added by hand before the open data caught up, e.g. a new station)
+  if (!s || used.has(s.codes)) { report.kept.push(name + ' (' + codes + ')'); oldIndexToNew[i] = st2.length; st2.push([name, codes, lng, lat, ex]); return; }
   used.add(s.codes);
   if (s.name !== name || s.codes !== codes) report.renamed.push(name + ' (' + codes + ') → ' + s.name + ' (' + s.codes + ')');
   if (Math.abs(s.lng - lng) > 0.0005 || Math.abs(s.lat - lat) > 0.0005) report.moved.push(s.name);
@@ -120,11 +122,11 @@ for (const c of idxOfCode.keys()) {
   if (!old.ln[k] && !['PTC', 'STC'].includes(c) && !report.manual.some(x => x.includes(' ' + k + ' '))) report.manual.push('New line code ' + k + ' (' + c + ') – needs a line colour and route by hand');
 }
 
-const changed = report.added.length || report.removed.length || report.renamed.length || report.moved.length || report.exits.length || report.manual.length;
+const changed = report.added.length || report.renamed.length || report.moved.length || report.exits.length || report.manual.length;
 const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 const lines = [];
 const sec = (t, a) => { if (a.length) lines.push('**' + t + '**', ...a.map(x => '- ' + x), ''); };
-sec('New stations', report.added); sec('Stations no longer in the data', report.removed); sec('Renamed / new codes', report.renamed);
+sec('New stations', report.added);  sec('Renamed / new codes', report.renamed);
 sec('Moved more than ~50 m', report.moved); sec('Exit changes', report.exits); sec('⚠ Needs a person to check', report.manual);
 await writeFile('tools/rail-report.md', (changed ? lines.join('\n') : 'No changes.') + '\n');
 await writeFile('rail-changed.txt', changed ? 'yes' : 'no');
