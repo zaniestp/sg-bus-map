@@ -8,6 +8,20 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.22 – 13 Dec 2026  (App v5.22 · Worker v2.11)
+-----------------------------------------------
+Malls no longer turn pink
+
+Fixed
+- A shopping centre with a tuition or enrichment centre inside (e.g. HiArt
+  in Tiong Bahru Plaza, which the map tags as a "school") was coloured
+  🩷 School, with the centre's name as a big label. Now a school pin inside
+  a building that is clearly a shopping centre (a mall / retail area, or 3
+  or more shops) keeps it 🟠 Shopping. Long-press says "shopping centre
+  (the school pin inside is a tuition / enrichment centre)".
+- Real schools (no shops inside) and schools on the MOE list are coloured
+  School as before.
+
 v5.21 – 13 Dec 2026  (App v5.21 · Worker v2.11)
 -----------------------------------------------
 New stations: Bedok South, Sungei Bedok, Xilin
