@@ -8,6 +8,23 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.24 – 14 Dec 2026  (App v5.24 · Worker v2.11)
+-----------------------------------------------
+Food inside buildings (SFA licences)
+
+New
+- The monthly building job also reads SFA's licensed eating establishments
+  (data.gov.sg) – the real premises postal code of each food licence.
+- Long-press a building: "🍴 Food inside (SFA licences): Burger King, Ayam
+  Penyet President, …" (8 names, tap "+ more" for the rest). Names are the
+  licence holders with "Pte Ltd" etc. removed. They load from eats.json only
+  when a card opens, so the app itself doesn't get heavier.
+- Colours: a grey building with 3+ food licences becomes 🔴 Food; an office
+  building (ACRA) with 3+ gets a food band on the ground floor. Buildings in
+  your fix list keep exactly what the fix list says.
+- Appears after the building job runs (Actions → Build places data → Run
+  workflow, or on 3 Jan).
+
 v5.23 – 14 Dec 2026  (App v5.23 · Worker v2.11)
 -----------------------------------------------
 Buildings: ACRA business data + your own fix list
