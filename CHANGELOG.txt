@@ -8,6 +8,20 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+Worker v2.12 – 14 Dec 2026  (App v5.24 · Worker v2.12)
+------------------------------------------------------
+Abuse guards
+
+New
+- More than 300 requests a minute from one connection → "Too many
+  requests – try again in a minute" for the rest of that minute.
+- 10 wrong access codes from one connection → that connection is locked
+  out for 1 hour, even with the right code (the reply stays "Live times
+  not available"). Same for the feedback-download password ("Not found").
+- Browsers may only call the Worker from https://zaniestp.github.io unless
+  the ALLOWED_ORIGINS variable says otherwise (* = any website).
+- /health reports 2.12. No app change.
+
 v5.24 – 14 Dec 2026  (App v5.24 · Worker v2.11)
 -----------------------------------------------
 Food inside buildings (SFA licences)
