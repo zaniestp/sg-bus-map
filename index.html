@@ -370,7 +370,7 @@
 <div id="wxChip" hidden></div>
 <div id="bldgLegend" hidden>
   <span data-cat="food" style="--c:#ff6b5b">Food</span><span data-cat="shop" style="--c:#ff9f1c">Shopping</span>
-  <span data-cat="residential" style="--c:#7fb2e5">Residential</span>
+  <span data-cat="residential" style="--c:#7fb2e5">Residential</span><span data-cat="commercial" style="--c:#9b5de5">Offices</span>
   <span data-cat="school" style="--c:#f472b6">School</span><span data-cat="other" style="--c:#d9d9d9">Other / no info</span>
   <button class="lx" id="legendX" aria-label="Hide legend">✕</button>
 </div>
@@ -499,8 +499,8 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.22', APP_DATE = '13 Dec 2026';
-loadPlaces();
+const APP_VERSION = '5.23', APP_DATE = '14 Dec 2026';
+loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
 const ALERT_STOPS = 2;          // first alight alert, stops before your stop
@@ -1068,7 +1068,10 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
 }
 // ---------- official building information (places.json, rebuilt monthly by the GitHub job) ----------
 // HDB Property Information (HDB) · General information of schools (MOE) · URA No of Dwelling Units (URA)
-const PLACES = { ready: false, hdb: new Map(), schools: new Map(), priv: new Set(), v: '' };
+const PLACES = { ready: false, hdb: new Map(), schools: new Map(), priv: new Set(), acra: new Map(), fixes: new Map(), v: '' };
+// ACRA (v5.23): per postal code, live businesses registered there – food & drink, shops, offices – and the colour they give
+const ACRA_CAT = { F: { cat: 'food' }, S: { cat: 'shop' }, C: { cat: 'commercial' }, CF: { cat: 'commercial', low: 'food' }, CS: { cat: 'commercial', low: 'shop' } };
+const BLDG_CATS = new Set(['residential', 'food', 'shop', 'commercial', 'school', 'other']);
 // same street-name rule as tools/build-places.mjs ("MARSILING DR" = "MARSILING DRIVE")
 const STREET_ABBR = { AVE: 'AVENUE', AV: 'AVENUE', DR: 'DRIVE', ST: 'STREET', RD: 'ROAD', CRES: 'CRESCENT', CTRL: 'CENTRAL', NTH: 'NORTH', STH: 'SOUTH',
   UPP: 'UPPER', LOR: 'LORONG', BT: 'BUKIT', JLN: 'JALAN', TG: 'TANJONG', KG: 'KAMPONG', CL: 'CLOSE', PL: 'PLACE', PK: 'PARK', TER: 'TERRACE',
@@ -1078,6 +1081,18 @@ function canonStreet(x) {
   return String(x || '').toUpperCase().replace(/\bST\.\s*/g, 'SAINT ').replace(/['’.]/g, '').replace(/[^A-Z0-9]+/g, ' ').trim()
     .split(' ').map(w => STREET_ABBR[w] || w).join(' ');
 }
+// your own fix list (building-fixes.json in the repo): postal code → colour, beats everything else
+async function loadFixes() {
+  try {
+    const r = await fetch('building-fixes.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const d = await r.json();
+    for (const [p, v] of Object.entries(d)) {
+      if (!/^\d{6}$/.test(p) || !v || !BLDG_CATS.has(v.cat)) continue;
+      PLACES.fixes.set(p, { cat: v.cat, low: BLDG_CATS.has(v.low) ? v.low : null, note: String(v.note || '').slice(0, 120) });
+    }
+    if (PLACES.fixes.size && BLDG.on && BLDG.ready) scheduleBldg();
+  } catch {}
+}
 async function loadPlaces() {
   try {
     const r = await fetch('places.json', { cache: 'no-cache' }); if (!r.ok) return;
@@ -1085,6 +1100,13 @@ async function loadPlaces() {
     for (const [st, list] of Object.entries(d.hdb || {})) for (const e of list.split(',')) { const i = e.lastIndexOf(':'); PLACES.hdb.set(e.slice(0, i) + '|' + st, e.slice(i + 1)); }
     for (const [p, n] of Object.entries(d.schools || {})) PLACES.schools.set(p, n);
     let prev = 0; for (const g of String(d.priv || '').split(',')) if (g) { prev += parseInt(g, 36); PLACES.priv.add(String(prev).padStart(6, '0')); }
+    prev = 0;
+    for (const e of String(d.acra || '').split(',')) {
+      if (!e) continue;
+      const [g, cat, n] = e.split(':'); prev += parseInt(g, 36);
+      const [f, s, c] = (n || '').split('.').map(x => parseInt(x, 36) || 0);
+      if (ACRA_CAT[cat]) PLACES.acra.set(String(prev).padStart(6, '0'), { k: cat, f, s, c });
+    }
     PLACES.v = d.v || ''; PLACES.ready = PLACES.hdb.size > 0;
     if (PLACES.ready && BLDG.on && BLDG.ready) scheduleBldg();
   } catch {}
@@ -1115,6 +1137,22 @@ function officialUse(om) {
     for (const a of om) if (real(a.p) && PLACES.priv.has(a.p)) return { cat: 'residential', homes: true, src: 'URA: private homes' };
   } else if (om.some(a => a.h)) return { cat: 'residential', homes: true, src: 'OneMap: HDB block' };   // official lists not loaded yet
   for (const a of om) if (real(a.n) && FOOD_NAME.test(a.n.toUpperCase())) return { cat: 'food', src: 'OneMap name: ' + titleCase(a.n) };
+  return null;
+}
+// your fix list (building-fixes.json) for this building's postal codes
+function fixUse(om) {
+  if (!om || !PLACES.fixes.size) return null;
+  for (const a of om) { const x = a.p && PLACES.fixes.get(a.p); if (x) return { cat: x.cat, low: x.low, homes: false, src: 'Fix list' + (x.note ? ': ' + x.note : '') }; }
+  return null;
+}
+// ACRA: enough live businesses registered at the postal code to say what the building is mostly used for
+function acraUse(om) {
+  if (!om || !PLACES.acra.size) return null;
+  for (const a of om) {
+    const x = a.p && PLACES.acra.get(a.p); if (!x) continue;
+    const parts = [x.f && x.f + ' food & drink', x.s && x.s + ' shop' + (x.s > 1 ? 's' : ''), x.c && x.c + ' office' + (x.c > 1 ? 's' : '')].filter(Boolean).join(', ');
+    return { ...ACRA_CAT[x.k], src: 'ACRA: ' + parts + ' registered here' };
+  }
   return null;
 }
 // OneMap says this building is an HDB block: it's homes, with any shops/food court kept as a ground-floor band
@@ -1490,7 +1528,7 @@ function inspectBuilding(point) {
     r.name ? h('b', null, r.name) : null,
     h(r.name ? 'small' : 'b', null, [r.blk, r.road].filter(Boolean).join(' ') || '–'),
     r.pc ? h('small', null, r.pc) : null)));
-  const cat = parts[idx][parts[idx].length - 1].cat, nm = { food: 'Food', shop: 'Shopping', commercial: 'Commercial', residential: 'Residential', school: 'School', other: 'Other' }[cat];
+  const cat = parts[idx][parts[idx].length - 1].cat, nm = { food: 'Food', shop: 'Shopping', commercial: 'Offices', residential: 'Residential', school: 'School', other: 'Other' }[cat];
   box.append(h('div', { class: 'meta', style: 'margin-top:6px' }, '🎨 ' + nm + ' · ' + (parts[idx].src || 'No official information')));
   insideList(box, idx);
   closeStopCard(); box.hidden = false;
@@ -2177,13 +2215,16 @@ function computeBldg() {
     ps.src = (PLACES.schools.has(m.a.p) ? 'MOE school: ' : 'OneMap name: ') + titleCase(nm) + ' (same school grounds)'; ps.name = titleCase(nm);
   });
   // official lists (HDB / MOE / URA / OneMap names) decide; homes keep a mapped shop/food band at the bottom
+  // (v5.23) then your own fix list beats everything, and ACRA business data fills in buildings nothing else explains
   const done = new Set();
   list.forEach((_, i) => {
     const om = BLDG.info.om[i]; if (!om || !parts[i].length || done.has(parts[i])) return;
-    const use = officialUse(om); if (!use) return;
     const before = parts[i], b = before[0].b, h = before[before.length - 1].h;
+    const use = fixUse(om) || officialUse(om) || (before[before.length - 1].cat === 'other' ? acraUse(om) : null);
+    if (!use) return;
     let after;
     if (use.homes) { after = hdbParts(before); after.src = use.src; }
+    else if (use.low && h > 8) { after = [{ b, h: Math.min(b + 4, h), cat: use.low }, { b: Math.min(b + 4, h), h, cat: use.cat }]; after.why = (before.why || '') + ' · ' + use.src; after.src = use.src; }
     else { after = [{ b, h, cat: use.cat }]; after.why = (before.why || '') + ' · ' + use.src; after.src = use.src; }
     if (use.cat === 'school') { const a = om.find(isSchoolAddr); if (a) after.name = titleCase(PLACES.schools.get(a.p) || a.n); }
     list.forEach((_, j) => { if (parts[j] === before) parts[j] = after; });

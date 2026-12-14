@@ -1,0 +1,4 @@
+{
+  "_how": "Your own building colours. Postal code → cat (residential, food, shop, commercial, school, other); optional low = colour of a ground-floor band (e.g. food court under offices); note = shown on long-press. Beats every other source. Edit on GitHub, save, done.",
+  "737663": { "cat": "commercial", "low": "food", "note": "1 North Coast – offices, with Burger King, Ayam Penyet President and more on the ground floor" }
+}
