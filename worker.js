@@ -1,10 +1,11 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.11 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.12 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
 //   1. Workers & Pages → sg-bus-proxy → Edit code → replace everything with this file → Deploy
 //   2. Settings → Variables and Secrets → LTA_KEY (Secret) must already be set
-//   3. (Optional) Text variable ALLOWED_ORIGINS, e.g. https://yourname.github.io
+//   3. (Optional) Text variable ALLOWED_ORIGINS – which websites may call this Worker from a browser.
+//      Default (not set): only https://zaniestp.github.io. Comma-separated list, or * for any website.
 //   4. (Optional) Access codes – add Secrets APP_PASSWORD_1 and/or APP_PASSWORD_2.
 //      Either one unlocks live data. With neither set, the Worker stays open.
 //      The app sends the code in the X-App-Key header (entered in the app's ⚙ settings).
@@ -39,6 +40,14 @@
 //   GET /feedback.csv?key=YOURPASSWORD            → downloads all feedback (newest first) as a CSV file for Excel / Google Sheets
 //      (needs Secret FEEDBACK_KEY; a wrong or missing password just gets "Not found")
 
+// Abuse guards (v2.12):
+//   • more than 300 requests a minute from one connection → 429 "Too many requests" for the rest of that minute
+//   • 10 wrong access codes (or feedback-download passwords) from one connection → locked out for 1 hour,
+//     even with the right code. The reply stays "Live times not available" / "Not found", so it gives nothing away.
+//   Counts are kept per Cloudflare data centre (in memory + Cloudflare's cache); connections are only stored hashed.
+const DEFAULT_ORIGINS = 'https://zaniestp.github.io';
+const SPEED_LIMIT = 300, WRONG_LIMIT = 10, LOCK_SECONDS = 3600;
+
 const LTA_URL = 'https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival';
 const MAX_STOPS = 25;     // Cloudflare free plan allows 50 sub-requests per call
 const MAX_MULTI = 12;
@@ -48,7 +57,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = request.headers.get('Origin') || '';
-    const allowed = (env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim()).filter(Boolean);
+    const allowed = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
     const allowOrigin = allowed.includes('*') ? '*' : (allowed.includes(origin) ? origin : '');
 
     const cors = {
@@ -66,12 +75,14 @@ export default {
       });
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    if (tooFast(ip)) return new Response(JSON.stringify({ error: 'Too many requests – try again in a minute' }), { status: 429, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' } });
     const isFeedback = url.pathname === '/feedback';
     if (request.method !== 'GET' && !(request.method === 'POST' && isFeedback)) return json({ error: 'Method not allowed' }, 405);
     if (!allowOrigin && origin) return json({ error: 'Origin not allowed' }, 403);
     // 📥 Feedback download – protected by its own password (Secret FEEDBACK_KEY), not the access codes
     if (url.pathname === '/feedback.csv') {
-      try { return await exportFeedback(url, env); }
+      try { return await exportFeedback(url, env, ip, ctx); }
       catch (err) { return json({ error: String(err && err.message || err) }, 502); }
     }
     // 💬 Feedback needs no access code and no LTA key
@@ -85,7 +96,8 @@ export default {
     const codes = [env.APP_PASSWORD_1, env.APP_PASSWORD_2].filter(Boolean);
     if (codes.length && url.pathname !== '/health') {
       const given = request.headers.get('X-App-Key') || '';
-      if (!(await matchesAny(given, codes))) return json({ error: 'Live times not available' }, 401);
+      if (await isLocked(ip, 'code')) return json({ error: 'Live times not available' }, 401);
+      if (!(await matchesAny(given, codes))) { if (given) ctx.waitUntil(addWrong(ip, 'code')); return json({ error: 'Live times not available' }, 401); }
     }
     if (!env.LTA_KEY && url.pathname !== '/weather' && url.pathname !== '/blocks' && url.pathname !== '/search' && url.pathname !== '/lightning' && url.pathname !== '/biz') return json({ error: 'LTA_KEY secret is not set on this Worker' }, 500);
 
@@ -97,7 +109,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.11', feedback: !!env.FEEDBACK });
+        return json({ ok: true, version: '2.12', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -209,6 +221,32 @@ export default {
   }
 };
 
+// ---------- 🛡 abuse guards ----------
+const SPEED = new Map();          // hashed connection → { t: minute start, n }  (this Worker instance)
+function tooFast(ip) {
+  const now = Date.now();
+  let e = SPEED.get(ip);
+  if (!e || now - e.t >= 60000) { e = { t: now, n: 0 }; SPEED.set(ip, e); }
+  if (SPEED.size > 20000) SPEED.clear();
+  return ++e.n > SPEED_LIMIT;
+}
+// wrong codes: counted in memory and in Cloudflare's cache (shared by every instance in the same data centre)
+const WRONG = new Map();
+const wrongKey = async (ip, kind) => new Request('https://guard.internal/' + kind + '/' + [...await sha256('guard|' + ip)].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join(''));
+async function wrongCount(ip, kind) {
+  const mem = WRONG.get(kind + ip);
+  if (mem && Date.now() < mem.until) return mem.n;
+  try { const hit = await caches.default.match(await wrongKey(ip, kind)); if (hit) { const d = await hit.json(); if (Date.now() < d.until) return d.n; } } catch {}
+  return 0;
+}
+async function isLocked(ip, kind) { return (await wrongCount(ip, kind)) >= WRONG_LIMIT; }
+async function addWrong(ip, kind) {
+  const n = (await wrongCount(ip, kind)) + 1, until = Date.now() + LOCK_SECONDS * 1000;
+  WRONG.set(kind + ip, { n, until });
+  if (WRONG.size > 20000) WRONG.clear();
+  try { await caches.default.put(await wrongKey(ip, kind), new Response(JSON.stringify({ n, until }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + LOCK_SECONDS } })); } catch {}
+}
+
 // Compare codes via SHA-256 digests in constant time, so timing can't reveal a code
 async function sha256(text) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
 async function matchesAny(given, codes) {
@@ -255,10 +293,11 @@ async function saveFeedback(request, env) {
 // ---------- 📥 Feedback download: every "fb:" entry as one CSV file, newest first ----------
 // Free plan: up to 1000 KV operations per request, so the newest 900 ratings are included.
 const FB_EXPORT_MAX = 900;
-async function exportFeedback(url, env) {
+async function exportFeedback(url, env, ip, ctx) {
   const notFound = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (!env.FEEDBACK || !env.FEEDBACK_KEY) return notFound();
-  if (!(await matchesAny(url.searchParams.get('key') || '', [env.FEEDBACK_KEY]))) return notFound();
+  if (await isLocked(ip, 'csv')) return notFound();
+  if (!(await matchesAny(url.searchParams.get('key') || '', [env.FEEDBACK_KEY]))) { ctx.waitUntil(addWrong(ip, 'csv')); return notFound(); }
   // list the keys (oldest first, by time in the name), then keep the newest
   let names = [], cursor;
   for (let page = 0; page < 20; page++) {
