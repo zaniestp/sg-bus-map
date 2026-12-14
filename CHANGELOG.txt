@@ -30,6 +30,9 @@ New
 Note
 - ACRA colours appear after the building job next runs (3 Jan), or straight
   away with Actions → Build places data → Run workflow.
+- The MRT station check no longer runs every month (no new stations planned
+  for 2027). Run it by hand – Actions → Check MRT station data → Run
+  workflow – e.g. to bring in the exits of the 26 Dec stations later.
 
 v5.22 – 13 Dec 2026  (App v5.22 · Worker v2.11)
 -----------------------------------------------
