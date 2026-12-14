@@ -8,6 +8,29 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.23 – 14 Dec 2026  (App v5.23 · Worker v2.11)
+-----------------------------------------------
+Buildings: ACRA business data + your own fix list
+
+New
+- Buildings that no official list or map pin explains are now coloured from
+  ACRA's register of businesses (data.gov.sg, 27 files, refreshed with the
+  monthly building job): per postal code, live businesses registered as
+  food & drink (SSIC 56), shops (47) or offices. Needs at least 5 food/shop
+  or 10 office businesses. Offices with a food court / shops get a food or
+  shop band on the ground floor. Long-press: "ACRA: 9 food & drink, 128
+  offices registered here".
+- New colour in the legend: 🟣 Offices.
+- building-fixes.json: your own list, postal code → colour (with an optional
+  ground-floor band and a note). Beats every other source; edit it on GitHub,
+  no new app version needed. First entry: 737663 (1 North Coast) – offices
+  with food on the ground floor.
+- The monthly building job may now take up to 45 minutes.
+
+Note
+- ACRA colours appear after the building job next runs (3 Jan), or straight
+  away with Actions → Build places data → Run workflow.
+
 v5.22 – 13 Dec 2026  (App v5.22 · Worker v2.11)
 -----------------------------------------------
 Malls no longer turn pink
