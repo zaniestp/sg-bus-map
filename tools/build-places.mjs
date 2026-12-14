@@ -2,6 +2,9 @@
 //   - HDB Property Information (HDB): what each HDB block is (homes, shops, hawker, car park, pavilion, other)
 //   - General information of schools (MOE): school postal codes
 //   - URA No of Dwelling Units (URA): postal codes of private homes (condos, landed)
+//   - SFA licensed eating establishments (two GeoJSON lists, merged): the food licences at each premises' postal code.
+//     Counts go into places.json (food band / Food colour); the names go into eats.json, which the app loads only
+//     when you open a building card
 //   - ACRA Information on Corporate Entities (ACRA, collection 2: 27 files A–Z + others): for each postal code, how many
 //     live businesses are registered there as food & drink (SSIC 56), shops (47) or offices – used only for buildings
 //     that no other official list and no map pin explains (e.g. a business park with a food court)
@@ -17,6 +20,8 @@ const DATASETS = {
 const API = process.env.DATAGOV_API || 'https://api-open.data.gov.sg/v1/public/api/datasets/';   // (override only for testing)
 const KEY = process.env.DATAGOV_KEY || '';
 const OUT = 'places.json';
+const EATS_OUT = 'eats.json';
+const SFA_IDS = ['d_546a95c5e6a0a264a82247ec107a0629', 'd_795cd2ffc806f38da83b144a0ec2d64b'];   // grading list, eating establishments
 const ACRA_COLLECTION = 'https://api-production.data.gov.sg/v2/public/api/collections/2/metadata';
 // in case the collection list can't be read: the files we know of (the job still works, with fewer businesses)
 const ACRA_KNOWN = ['d_8575e84912df3c28995b8e6e0e05205a', 'd_acbc938ec77af18f94cecc4a7c9ec720', 'd_b58303c68e9cf0d2ae93b73ffdbfbfa1',
@@ -185,11 +190,57 @@ async function buildAcra() {
   return { data: enc, count: keep.length };
 }
 
+// ---- SFA: licensed eating establishments, grouped by premises postal code ----
+// Each GeoJSON feature has its fields either as properties or inside an HTML table in "Description".
+function sfaFields(f) {
+  const p = f.properties || {}, o = {};
+  for (const [k, v] of Object.entries(p)) if (typeof v !== 'object') o[k.toUpperCase()] = String(v ?? '');
+  const html = String(p.Description || p.description || '');
+  for (const m of html.matchAll(/<th>\s*([^<]+?)\s*<\/th>\s*<td>([^<]*)<\/td>/g)) o[m[1].trim().toUpperCase()] = m[2].trim();
+  return o;
+}
+// "BURGER KING SINGAPORE PTE. LTD." → "Burger King"
+function shopName(n) {
+  let s = String(n || '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\b(PTE\.?|PRIVATE)\s*(LTD\.?|LIMITED)\b\.?|\bLTD\.?$|\bLIMITED$|\bL\.?L\.?P\.?$|\bLLC$|\bINC\.?$/gi, '')
+       .replace(/\(\s*(S|SINGAPORE|SG)\s*\)|\bSINGAPORE\b/gi, '').replace(/[\s,.\-&]+$/, '').replace(/\s+/g, ' ').trim();
+  return s.toLowerCase().replace(/(^|[\s(\-/&'])([a-z])/g, (m, a, b) => a + b.toUpperCase()).slice(0, 40);
+}
+async function buildEats() {
+  const per = new Map(), seen = new Set();                 // postal → Set of names
+  let n = 0, keysShown = false, newest = '';
+  for (const id of SFA_IDS) {
+    let geo;
+    try { geo = JSON.parse(await download(id)); } catch (e) { console.log('  SFA list', id, 'skipped:', e.message); continue; }
+    for (const f of geo.features || []) {
+      const o = sfaFields(f);
+      if (!keysShown) { console.log('  SFA fields:', Object.keys(o).filter(k => k !== 'DESCRIPTION').join(', ')); keysShown = true; }
+      const p = pc6(o.POSTAL_CODE || o.POSTALCODE || o.POSTCODE || o.PREMISES_POSTAL_CODE);
+      const name = shopName(o.BUSINESS_NAME || o.TRADE_NAME || o.SHOP_NAME || o.LICENSEE_NAME || o.NAME_OF_ESTABLISHMENT || '');
+      if (!p || p === '000000' || !name || /^kml_\d+$/i.test(name)) continue;
+      const key = (o.LICENCE_NUMBER || o.LICENCE_NO || o.LIC_NO || name) + '|' + p;
+      if (seen.has(key)) continue; seen.add(key); n++;
+      (per.get(p) || per.set(p, new Map()).get(p)).set(name, ((per.get(p).get(name)) || 0) + 1);
+      for (const [k, v] of Object.entries(o)) if (/DATE|UPD|INC_CRC/.test(k) && /^\d{4}|\d{8}/.test(v) && v > newest) newest = v;
+    }
+  }
+  if (n < 5000) throw new Error('SFA list looks too small (' + n + ' licences)');
+  if (newest) console.log('  SFA newest date field:', newest);
+  // places.json: postal codes with 3+ licences (gap base 36 : count base 36); eats.json: names (max 40 per building)
+  const keep = [...per.entries()].map(([p, m]) => [+p, [...m.values()].reduce((a, b) => a + b, 0)]).filter(x => x[1] >= 3).sort((a, b) => a[0] - b[0]);
+  let prev = 0;
+  const enc = keep.map(([p, c]) => { const g = (p - prev).toString(36); prev = p; return g + ':' + c.toString(36); }).join(',');
+  const names = {};
+  for (const [p, m] of [...per.entries()].sort()) names[p] = [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 40).map(([nm, c]) => c > 1 ? nm + ' ×' + c : nm);
+  return { data: enc, count: keep.length, names, licences: n };
+}
+
 const old = await readFile(OUT, 'utf8').then(JSON.parse).catch(() => null);
-const out = { v: new Date().toISOString().slice(0, 10), src: 'data.gov.sg: HDB Property Information (HDB), General information of schools (MOE), URA No of Dwelling Units (URA), ACRA Information on Corporate Entities (ACRA)', counts: {} };
+const out = { v: new Date().toISOString().slice(0, 10), src: 'data.gov.sg: HDB Property Information (HDB), General information of schools (MOE), URA No of Dwelling Units (URA), ACRA Information on Corporate Entities (ACRA), SFA licensed eating establishments (SFA)', counts: {} };
+let eatNames = null;
 let failed = 0;
-for (const [k, fn] of Object.entries({ hdb: buildHdb, schools: buildSchools, priv: buildPriv, acra: buildAcra })) {
-  try { const r = await fn(); out[k] = r.data; out.counts[k] = r.count; console.log('✓', k, r.count); }
+for (const [k, fn] of Object.entries({ hdb: buildHdb, schools: buildSchools, priv: buildPriv, acra: buildAcra, eat: buildEats })) {
+  try { const r = await fn(); out[k] = r.data; out.counts[k] = r.count; if (r.names) eatNames = r.names; console.log('✓', k, r.count, r.licences ? '(' + r.licences + ' licences)' : ''); }
   catch (e) {
     failed++; console.log('✗', k, e.message);
     if (old && old[k]) { out[k] = old[k]; out.counts[k] = (old.counts || {})[k] || 0; console.log('  keeping last month\'s', k); }
@@ -197,4 +248,5 @@ for (const [k, fn] of Object.entries({ hdb: buildHdb, schools: buildSchools, pri
 }
 if (!out.hdb || !out.schools) { console.log('Not enough data to write places.json'); process.exit(1); }
 await writeFile(OUT, JSON.stringify(out));
+if (eatNames) await writeFile(EATS_OUT, JSON.stringify({ v: out.v, p: eatNames }));     // otherwise last month's eats.json stays
 console.log('places.json written:', JSON.stringify(out.counts), failed ? '(' + failed + ' list(s) kept from last time)' : '');

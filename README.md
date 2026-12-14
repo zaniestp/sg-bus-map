@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.23 · Worker v2.11** (updated 14 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.24 · Worker v2.11** (updated 14 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -349,7 +349,9 @@ All of these are in ⚙ Settings.
   | 🩷 School | Schools (each school's name is shown once, on its main building) |
   | ⚪ Other / no info | Anything else, or no official information |
 
-  **Colours only come from official information – no guessing.** The app uses the HDB property list (which says if a block has homes, shops, a market or a hawker centre), the MOE school list, URA's list of private homes (from data.gov.sg, updated every month) and OneMap addresses, plus what the map itself shows (a school's grounds, a mall, shops inside). For a building none of these explain, the app also counts the businesses registered there with **ACRA** (data.gov.sg): many food & drink businesses → 🔴 Food, many shops → 🟠 Shopping, many offices → 🟣 Offices (with a food or shop band at the bottom when there's a food court or shops too). It needs at least 5 food/shop or 10 office businesses, because a company's registered address isn't always where it trades. If nothing explains a building, it stays grey (**Other / no info**), e.g. a bin centre or an electrical substation.
+  **Colours only come from official information – no guessing.** The app uses the HDB property list (which says if a block has homes, shops, a market or a hawker centre), the MOE school list, URA's list of private homes (from data.gov.sg, updated every month) and OneMap addresses, plus what the map itself shows (a school's grounds, a mall, shops inside). **Food licences (SFA):** the Singapore Food Agency's list of licensed eating establishments gives the real premises address of each restaurant, café and food stall. A building with 3 or more is 🔴 Food if nothing else explains it, and an office building gets a food band on the ground floor. Long-press a building to see **🍴 Food inside (SFA licences): Burger King, Ayam Penyet President, …** – the names are the licence holders, so a few look like company names.
+
+For a building none of these explain, the app also counts the businesses registered there with **ACRA** (data.gov.sg): many food & drink businesses → 🔴 Food, many shops → 🟠 Shopping, many offices → 🟣 Offices (with a food or shop band at the bottom when there's a food court or shops too). It needs at least 5 food/shop or 10 office businesses, because a company's registered address isn't always where it trades. If nothing explains a building, it stays grey (**Other / no info**), e.g. a bin centre or an electrical substation.
 
   **Long-press a building** to see its address and **🎨 its colour and where that came from**, e.g. *"🎨 School · MOE school list"*. A school building shows only the school's own address.
 - **Places – shops, food, banks and more:** tap any small place icon on the map (e.g. McDonald's, UOB, FairPrice inside Causeway Point). A card shows its name, type and the building it's in, then a moment later any extra details from OpenStreetMap:
@@ -438,7 +440,7 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 
 - Bus arrivals, train alerts and platform crowds: LTA DataMall
 - Addresses and buildings: OneMap / SLA
-- Building use: HDB Property Information, MOE school list, URA dwelling units and ACRA Information on Corporate Entities (data.gov.sg)
+- Building use: HDB Property Information, MOE school list, URA dwelling units, SFA licensed eating establishments and ACRA Information on Corporate Entities (data.gov.sg)
 - Businesses: Entities Registered with ACRA (data.gov.sg, Open Data Licence) and OpenStreetMap (Photon search)
 - Weather and lightning: NEA (data.gov.sg)
 - Map: OpenFreeMap · © OpenStreetMap contributors
@@ -446,7 +448,7 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.23 · Worker v2.11**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.24 · Worker v2.11**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
 
 ---
 
@@ -466,6 +468,6 @@ These notes are for whoever runs the app and its Cloudflare Worker. Users can sk
 **Fixing a building's colour**
 - Open **building-fixes.json** in the repo on GitHub → ✏️ edit → add a line with the postal code, e.g. `"737663": { "cat": "commercial", "low": "food", "note": "1 North Coast – offices with a food court" }` → **Commit changes**. `cat` is one of residential, food, shop, commercial (offices), school, other; `low` (optional) colours the ground floor. It beats every other source and shows up within a minute or two (no new app version needed).
 
-**Bus stops and routes** update by themselves (loaded live from sgbusdata). **Building data** (places.json – HDB, MOE, URA and ACRA lists) rebuilds on the 3rd of each month (**Actions → Build places data → Run workflow** to do it now; the ACRA part downloads 27 files and takes 10–20 minutes).
+**Bus stops and routes** update by themselves (loaded live from sgbusdata). **Building data** (places.json and eats.json – HDB, MOE, URA, SFA and ACRA lists) rebuilds on the 3rd of each month (**Actions → Build places data → Run workflow** to do it now; the ACRA part downloads 27 files and takes 10–20 minutes).
 
 **Keys:** only the data.gov.sg key (`DATAGOV_KEY`) has an expiry date – data.gov.sg emails 3 months, 1 month, 3 weeks and 1 week before. Make a new key and paste it into the Cloudflare secret. The LTA key, OneMap login, access codes and feedback password don't expire; if you change your OneMap password, update `ONEMAP_PASSWORD` too.

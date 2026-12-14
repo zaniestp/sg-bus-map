@@ -499,7 +499,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.23', APP_DATE = '14 Dec 2026';
+const APP_VERSION = '5.24', APP_DATE = '14 Dec 2026';
 loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1068,7 +1068,15 @@ function classifyBuildings(buildings, landuse, pois, grounds = []) {
 }
 // ---------- official building information (places.json, rebuilt monthly by the GitHub job) ----------
 // HDB Property Information (HDB) · General information of schools (MOE) · URA No of Dwelling Units (URA)
-const PLACES = { ready: false, hdb: new Map(), schools: new Map(), priv: new Set(), acra: new Map(), fixes: new Map(), v: '' };
+const PLACES = { ready: false, hdb: new Map(), schools: new Map(), priv: new Set(), acra: new Map(), eat: new Map(), fixes: new Map(), v: '' };
+// SFA (v5.24): licensed eateries per premises postal code (3+ only); the names come from eats.json when a card opens
+const EATS = { p: null, loading: null };
+function loadEats() {
+  if (EATS.p) return Promise.resolve(EATS.p);
+  return EATS.loading || (EATS.loading = fetch('eats.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null)
+    .then(d => (EATS.p = (d && d.p) || {})).catch(() => { EATS.loading = null; return {}; }));
+}
+function eatCount(om) { let n = 0; for (const a of om || []) { const c = a.p && PLACES.eat.get(a.p); if (c) n = Math.max(n, c); } return n; }
 // ACRA (v5.23): per postal code, live businesses registered there – food & drink, shops, offices – and the colour they give
 const ACRA_CAT = { F: { cat: 'food' }, S: { cat: 'shop' }, C: { cat: 'commercial' }, CF: { cat: 'commercial', low: 'food' }, CS: { cat: 'commercial', low: 'shop' } };
 const BLDG_CATS = new Set(['residential', 'food', 'shop', 'commercial', 'school', 'other']);
@@ -1107,6 +1115,8 @@ async function loadPlaces() {
       const [f, s, c] = (n || '').split('.').map(x => parseInt(x, 36) || 0);
       if (ACRA_CAT[cat]) PLACES.acra.set(String(prev).padStart(6, '0'), { k: cat, f, s, c });
     }
+    prev = 0;
+    for (const e of String(d.eat || '').split(',')) { if (!e) continue; const [g, c] = e.split(':'); prev += parseInt(g, 36); PLACES.eat.set(String(prev).padStart(6, '0'), parseInt(c, 36) || 0); }
     PLACES.v = d.v || ''; PLACES.ready = PLACES.hdb.size > 0;
     if (PLACES.ready && BLDG.on && BLDG.ready) scheduleBldg();
   } catch {}
@@ -1530,9 +1540,24 @@ function inspectBuilding(point) {
     r.pc ? h('small', null, r.pc) : null)));
   const cat = parts[idx][parts[idx].length - 1].cat, nm = { food: 'Food', shop: 'Shopping', commercial: 'Offices', residential: 'Residential', school: 'School', other: 'Other' }[cat];
   box.append(h('div', { class: 'meta', style: 'margin-top:6px' }, '🎨 ' + nm + ' · ' + (parts[idx].src || 'No official information')));
+  eatsLine(box, om);
   insideList(box, idx);
   closeStopCard(); box.hidden = false;
   return true;
+}
+// 🍴 the licensed eateries at this building's postal code(s) (SFA), loaded the first time a card needs them
+function eatsLine(box, om) {
+  const pcs = [...new Set((om || []).map(a => a.p).filter(p => p && /^\d{6}$/.test(p)))];
+  if (!pcs.length) return;
+  const line = h('div', { class: 'meta', style: 'margin-top:4px' });
+  box.append(line);
+  loadEats().then(all => {
+    const names = [...new Set(pcs.flatMap(p => all[p] || []))];
+    if (!names.length || !line.isConnected) { line.remove(); return; }
+    const show = n => { line.replaceChildren('🍴 Food inside (SFA licences): ' + names.slice(0, n).join(', '),
+      names.length > n ? h('a', { href: '#', onclick: e => { e.preventDefault(); show(names.length); } }, ' … +' + (names.length - n) + ' more') : ''); };
+    show(8);
+  });
 }
 // which building is under a screen point (topmost drawn building; for one map building with several parts, the part nearest the finger)
 function pickBuilding(point, ground, near) {
@@ -2220,7 +2245,14 @@ function computeBldg() {
   list.forEach((_, i) => {
     const om = BLDG.info.om[i]; if (!om || !parts[i].length || done.has(parts[i])) return;
     const before = parts[i], b = before[0].b, h = before[before.length - 1].h;
-    const use = fixUse(om) || officialUse(om) || (before[before.length - 1].cat === 'other' ? acraUse(om) : null);
+    const fix = fixUse(om), other = before[before.length - 1].cat === 'other';
+    let use = fix || officialUse(om) || (other ? acraUse(om) : null);
+    // SFA food licences at this address: 3+ make a grey building Food, and give offices a food band on the ground floor
+    const eat = fix ? 0 : eatCount(om), eatSrc = 'SFA: ' + eat + ' licensed eateries here';
+    if (eat >= 3) {
+      if (!use && other) use = { cat: 'food', src: eatSrc };
+      else if (use && !use.homes && use.cat === 'commercial' && !use.low) use = { ...use, low: 'food', src: use.src + ' · ' + eatSrc };
+    }
     if (!use) return;
     let after;
     if (use.homes) { after = hdbParts(before); after.src = use.src; }
