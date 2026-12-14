@@ -458,9 +458,8 @@ These notes are for whoever runs the app and its Cloudflare Worker. Users can sk
 - Cloudflare dashboard → **Storage & Databases → Workers KV → FEEDBACK → KV Pairs**. Type `fb:` in *Search keys by prefix*. Each name is the time and the face, e.g. `fb:2026-12-10 17:30:05 r2 a1b2c3` (`r1` = 😞 … `r5` = 😍); open it for the comment, app version and how the app was opened. Keys starting `rl:` are the daily limit (5 per connection per day) and delete themselves.
 - **Download everything as a spreadsheet:** open `https://sg-bus-proxy.zanyzanzen.workers.dev/feedback.csv?key=` followed by your feedback password (the Cloudflare secret `FEEDBACK_KEY`). Newest first. A wrong password just shows "Not found". Never share the full link.
 
-**Monthly MRT station check**
-- On the 5th of each month GitHub compares the app's station list with the open data (sgraildata). If anything changed – a new station, renamed code, new exits – it opens a **pull request** with a short report. Nothing changes until you merge it. A line marked **⚠** needs a person to finish it first.
-- Run it any time: **Actions → Check MRT station data → Run workflow**.
+**MRT station check (run by hand)**
+- Run it when you want new station data or exits – e.g. the exits for Bedok South, Sungei Bedok and Xilin, once the open data has them: **Actions → Check MRT station data → Run workflow**. It compares the app's station list with the open data (sgraildata) and, if anything changed – a new station, renamed code, new exits – opens a **pull request** with a short report. Nothing changes until you merge it. A line marked **⚠** needs a person to finish it first. (It no longer runs every month – no new stations are planned for 2027.)
 - One-time setting: **Settings → Actions → General → Workflow permissions → Read and write permissions**, and tick **Allow GitHub Actions to create and approve pull requests**.
 - Big openings are announced before the open data catches up – those can be added by hand with an opening time, as done for Bedok South, Sungei Bedok and Xilin.
 

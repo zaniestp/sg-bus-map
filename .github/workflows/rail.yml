@@ -1,12 +1,11 @@
-# SG Bus Map – checks the MRT / LRT station data once a month and opens a pull request if anything changed.
+# SG Bus Map – checks the MRT / LRT station data and opens a pull request if anything changed.
+# Runs only when you start it (no schedule since 14 Dec 2026 – no new stations planned for 2027).
 # Source: github.com/cheeaun/sgraildata (open data). Nothing goes live until you merge the pull request.
-# Actions tab → "Check MRT station data" → Run workflow, to run it now.
+# Actions tab → "Check MRT station data" → Run workflow.
 # Needs (once): Settings → Actions → General → Workflow permissions →
 #   "Read and write permissions" AND tick "Allow GitHub Actions to create and approve pull requests".
 name: Check MRT station data
 on:
-  schedule:
-    - cron: '17 3 5 * *'      # 5th of every month, 11:17 am Singapore time
   workflow_dispatch:
 permissions:
   contents: write
