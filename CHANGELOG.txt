@@ -8,6 +8,16 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+Worker v2.12.2 – 15 Dec 2026  (App v5.24 · Worker v2.12.2)
+---------------------------------------------------------
+Changed
+- APP_PASSWORD_1 (the owner's code) is never locked out: it always works,
+  even on a locked connection, and clears that connection's lockout so
+  others on the same Wi-Fi get back in too. Make it long (16+ characters) –
+  the lockout no longer protects it from guessing.
+- New optional APP_PASSWORD_3: any of the three codes unlocks live data.
+  Codes 2 and 3 keep the lockout (10 different wrong codes → 1 hour).
+
 Worker v2.12.1 – 15 Dec 2026  (App v5.24 · Worker v2.12.1)
 ---------------------------------------------------------
 Fixed

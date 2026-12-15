@@ -1,4 +1,4 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.12.1 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.12.2 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
@@ -6,8 +6,9 @@
 //   2. Settings → Variables and Secrets → LTA_KEY (Secret) must already be set
 //   3. (Optional) Text variable ALLOWED_ORIGINS – which websites may call this Worker from a browser.
 //      Default (not set): only https://zaniestp.github.io. Comma-separated list, or * for any website.
-//   4. (Optional) Access codes – add Secrets APP_PASSWORD_1 and/or APP_PASSWORD_2.
-//      Either one unlocks live data. With neither set, the Worker stays open.
+//   4. (Optional) Access codes – add Secrets APP_PASSWORD_1, APP_PASSWORD_2 and/or APP_PASSWORD_3.
+//      Any one unlocks live data. With none set, the Worker stays open.
+//      APP_PASSWORD_1 (yours) is never locked out and clears a lockout – make it long (16+ random characters).
 //      The app sends the code in the X-App-Key header (entered in the app's ⚙ settings).
 //   5. (For 💬 feedback) Storage & Databases → Workers KV → Create a namespace called FEEDBACK, then
 //      sg-bus-proxy → Settings → Bindings → Add → KV namespace: Variable name FEEDBACK, namespace FEEDBACK → Deploy.
@@ -45,6 +46,7 @@
 //   • 10 *different* wrong access codes (or feedback-download passwords) from one connection → locked out for 1 hour,
 //     even with the right code. The same wrong code sent again and again (a phone still holding an old code after
 //     you changed it) counts once. The reply stays "Live times not available" / "Not found", so it gives nothing away.
+//   • APP_PASSWORD_1 is the owner's code: it always works, even on a locked connection, and clears that lockout.
 //   Counts are kept per Cloudflare data centre (in memory + Cloudflare's cache); connections are only stored hashed.
 const DEFAULT_ORIGINS = 'https://zaniestp.github.io';
 const SPEED_LIMIT = 300, WRONG_LIMIT = 10, LOCK_SECONDS = 3600;
@@ -92,13 +94,17 @@ export default {
       try { const [body, status] = await saveFeedback(request, env); return json(body, status); }
       catch (err) { return json({ error: String(err && err.message || err) }, 502); }
     }
-    // Access codes: either APP_PASSWORD_1 or APP_PASSWORD_2 unlocks live data (health check stays open).
+    // Access codes: APP_PASSWORD_1, _2 or _3 unlocks live data (health check stays open).
     // The reply never mentions passwords – the app just shows "Live times not available".
-    const codes = [env.APP_PASSWORD_1, env.APP_PASSWORD_2].filter(Boolean);
+    const codes = [env.APP_PASSWORD_1, env.APP_PASSWORD_2, env.APP_PASSWORD_3].filter(Boolean);
     if (codes.length && url.pathname !== '/health') {
       const given = request.headers.get('X-App-Key') || '';
-      if (await isLocked(ip, 'code')) return json({ error: 'Live times not available' }, 401);
-      if (!(await matchesAny(given, codes))) { if (given) await addWrong(ip, 'code', given); return json({ error: 'Live times not available' }, 401); }
+      // the owner's code (APP_PASSWORD_1) always gets in, and clears this connection's lockout
+      if (env.APP_PASSWORD_1 && await matchesAny(given, [env.APP_PASSWORD_1])) { await clearWrong(ip, 'code'); }
+      else {
+        if (await isLocked(ip, 'code')) return json({ error: 'Live times not available' }, 401);
+        if (!(await matchesAny(given, codes))) { if (given) await addWrong(ip, 'code', given); return json({ error: 'Live times not available' }, 401); }
+      }
     }
     if (!env.LTA_KEY && url.pathname !== '/weather' && url.pathname !== '/blocks' && url.pathname !== '/search' && url.pathname !== '/lightning' && url.pathname !== '/biz') return json({ error: 'LTA_KEY secret is not set on this Worker' }, 500);
 
@@ -110,7 +116,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.12.1', feedback: !!env.FEEDBACK });
+        return json({ ok: true, version: '2.12.2', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -253,6 +259,11 @@ async function addWrong(ip, kind, given) {
   WRONG.set(kind + ip, d);
   if (WRONG.size > 20000) WRONG.clear();
   try { await caches.default.put(await wrongKey(ip, kind), new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + LOCK_SECONDS } })); } catch {}
+}
+
+async function clearWrong(ip, kind) {
+  WRONG.delete(kind + ip);
+  try { await caches.default.delete(await wrongKey(ip, kind)); } catch {}
 }
 
 // Compare codes via SHA-256 digests in constant time, so timing can't reveal a code
