@@ -8,6 +8,17 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+Worker v2.12.1 – 15 Dec 2026  (App v5.24 · Worker v2.12.1)
+---------------------------------------------------------
+Fixed
+- The lockout counted every request with a wrong code, so a phone still
+  holding an old code (after the codes were changed) locked its own
+  connection out within seconds – "Live times not available" even after
+  typing the new code. Now only *different* wrong codes count: the same
+  old code sent again and again counts once. Guessing still locks out
+  after 10 different wrong codes. Same for the feedback-download password.
+- Lockouts from v2.12 are cleared when this version is deployed.
+
 Worker v2.12 – 14 Dec 2026  (App v5.24 · Worker v2.12)
 ------------------------------------------------------
 Abuse guards

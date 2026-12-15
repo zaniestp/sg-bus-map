@@ -1,4 +1,4 @@
-// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.12 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
+// SG Bus Map – Cloudflare Worker proxy for LTA DataMall (v2.12.1 – access codes + NEA weather & lightning + OneMap block numbers + address search + MRT/LRT alerts & platform crowds + ACRA business search + feedback)
 // Keeps your LTA AccountKey secret and adds CORS so the web page can call it.
 //
 // Setup (Cloudflare dashboard):
@@ -42,8 +42,9 @@
 
 // Abuse guards (v2.12):
 //   • more than 300 requests a minute from one connection → 429 "Too many requests" for the rest of that minute
-//   • 10 wrong access codes (or feedback-download passwords) from one connection → locked out for 1 hour,
-//     even with the right code. The reply stays "Live times not available" / "Not found", so it gives nothing away.
+//   • 10 *different* wrong access codes (or feedback-download passwords) from one connection → locked out for 1 hour,
+//     even with the right code. The same wrong code sent again and again (a phone still holding an old code after
+//     you changed it) counts once. The reply stays "Live times not available" / "Not found", so it gives nothing away.
 //   Counts are kept per Cloudflare data centre (in memory + Cloudflare's cache); connections are only stored hashed.
 const DEFAULT_ORIGINS = 'https://zaniestp.github.io';
 const SPEED_LIMIT = 300, WRONG_LIMIT = 10, LOCK_SECONDS = 3600;
@@ -97,7 +98,7 @@ export default {
     if (codes.length && url.pathname !== '/health') {
       const given = request.headers.get('X-App-Key') || '';
       if (await isLocked(ip, 'code')) return json({ error: 'Live times not available' }, 401);
-      if (!(await matchesAny(given, codes))) { if (given) ctx.waitUntil(addWrong(ip, 'code')); return json({ error: 'Live times not available' }, 401); }
+      if (!(await matchesAny(given, codes))) { if (given) await addWrong(ip, 'code', given); return json({ error: 'Live times not available' }, 401); }
     }
     if (!env.LTA_KEY && url.pathname !== '/weather' && url.pathname !== '/blocks' && url.pathname !== '/search' && url.pathname !== '/lightning' && url.pathname !== '/biz') return json({ error: 'LTA_KEY secret is not set on this Worker' }, 500);
 
@@ -109,7 +110,7 @@ export default {
 
     try {
       if (url.pathname === '/health') {
-        return json({ ok: true, version: '2.12', feedback: !!env.FEEDBACK });
+        return json({ ok: true, version: '2.12.1', feedback: !!env.FEEDBACK });
       }
 
       if (url.pathname === '/arrival') {
@@ -230,21 +231,28 @@ function tooFast(ip) {
   if (SPEED.size > 20000) SPEED.clear();
   return ++e.n > SPEED_LIMIT;
 }
-// wrong codes: counted in memory and in Cloudflare's cache (shared by every instance in the same data centre)
+// wrong codes: the *different* wrong codes from a connection (stored as short hashes), in memory and in Cloudflare's
+// cache (shared by every instance in the same data centre). Entries from v2.12 (a plain count) are ignored.
 const WRONG = new Map();
-const wrongKey = async (ip, kind) => new Request('https://guard.internal/' + kind + '/' + [...await sha256('guard|' + ip)].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join(''));
-async function wrongCount(ip, kind) {
+const hex = (b, n) => [...b].slice(0, n).map(x => x.toString(16).padStart(2, '0')).join('');
+const wrongKey = async (ip, kind) => new Request('https://guard.internal/v2/' + kind + '/' + hex(await sha256('guard|' + ip), 12));
+async function wrongList(ip, kind) {
   const mem = WRONG.get(kind + ip);
-  if (mem && Date.now() < mem.until) return mem.n;
-  try { const hit = await caches.default.match(await wrongKey(ip, kind)); if (hit) { const d = await hit.json(); if (Date.now() < d.until) return d.n; } } catch {}
-  return 0;
+  if (mem && Date.now() < mem.until) return mem;
+  try {
+    const hit = await caches.default.match(await wrongKey(ip, kind));
+    if (hit) { const d = await hit.json(); if (Array.isArray(d.codes) && Date.now() < d.until) return d; }
+  } catch {}
+  return { codes: [], until: 0 };
 }
-async function isLocked(ip, kind) { return (await wrongCount(ip, kind)) >= WRONG_LIMIT; }
-async function addWrong(ip, kind) {
-  const n = (await wrongCount(ip, kind)) + 1, until = Date.now() + LOCK_SECONDS * 1000;
-  WRONG.set(kind + ip, { n, until });
+async function isLocked(ip, kind) { return (await wrongList(ip, kind)).codes.length >= WRONG_LIMIT; }
+async function addWrong(ip, kind, given) {
+  const cur = await wrongList(ip, kind), h = hex(await sha256('wrong|' + given), 6);
+  if (cur.codes.includes(h)) return;                         // the same wrong code again – already counted
+  const d = { codes: [...cur.codes, h].slice(-WRONG_LIMIT), until: Date.now() + LOCK_SECONDS * 1000 };
+  WRONG.set(kind + ip, d);
   if (WRONG.size > 20000) WRONG.clear();
-  try { await caches.default.put(await wrongKey(ip, kind), new Response(JSON.stringify({ n, until }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + LOCK_SECONDS } })); } catch {}
+  try { await caches.default.put(await wrongKey(ip, kind), new Response(JSON.stringify(d), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=' + LOCK_SECONDS } })); } catch {}
 }
 
 // Compare codes via SHA-256 digests in constant time, so timing can't reveal a code
@@ -297,7 +305,8 @@ async function exportFeedback(url, env, ip, ctx) {
   const notFound = () => new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (!env.FEEDBACK || !env.FEEDBACK_KEY) return notFound();
   if (await isLocked(ip, 'csv')) return notFound();
-  if (!(await matchesAny(url.searchParams.get('key') || '', [env.FEEDBACK_KEY]))) { ctx.waitUntil(addWrong(ip, 'csv')); return notFound(); }
+  const key = url.searchParams.get('key') || '';
+  if (!(await matchesAny(key, [env.FEEDBACK_KEY]))) { if (key) await addWrong(ip, 'csv', key); return notFound(); }
   // list the keys (oldest first, by time in the name), then keep the newest
   let names = [], cursor;
   for (let page = 0; page < 20; page++) {

@@ -473,6 +473,6 @@ These notes are for whoever runs the app and its Cloudflare Worker. Users can sk
 **Keeping the Worker safe (Worker v2.12)**
 - Turn on two-factor sign-in for Cloudflare and GitHub.
 - Use long access codes (12+ random characters) – `APP_PASSWORD_1` for you, `APP_PASSWORD_2` for family and friends, so one can be changed without affecting the other – and a long feedback password.
-- Built-in guards: 10 wrong codes from one connection → locked out for an hour (switch Wi-Fi ↔ mobile data if it's you); over 300 requests a minute → paused for a minute; only the app's own website may call it from a browser (Cloudflare variable `ALLOWED_ORIGINS` to change that, e.g. when testing from another site).
+- Built-in guards: 10 *different* wrong codes from one connection → locked out for an hour (a phone repeating one old code only counts once) (switch Wi-Fi ↔ mobile data if it's you); over 300 requests a minute → paused for a minute; only the app's own website may call it from a browser (Cloudflare variable `ALLOWED_ORIGINS` to change that, e.g. when testing from another site).
 
 **Keys:** only the data.gov.sg key (`DATAGOV_KEY`) has an expiry date – data.gov.sg emails 3 months, 1 month, 3 weeks and 1 week before. Make a new key and paste it into the Cloudflare secret. The LTA key, OneMap login, access codes and feedback password don't expire; if you change your OneMap password, update `ONEMAP_PASSWORD` too.
