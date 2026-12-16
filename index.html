@@ -177,6 +177,13 @@
   #fabs { position: fixed; right: 10px; z-index: 5; display: flex; flex-direction: column; gap: 8px; bottom: calc(24px + env(safe-area-inset-bottom)); transition: bottom .2s; }
   #followBtn { background: var(--blue); color: #fff; }
   #locateBtn.on { background: var(--blue); color: #fff; }
+  /* v5.26 markers: numbered pins (drag to move) + distance label on the dotted line */
+  .mkwrap { padding: 6px 6px 2px; }
+  .mkpin { width: 30px; height: 30px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--c); border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4); display: grid; place-items: center; cursor: grab; touch-action: none; }
+  .mkpin span { transform: rotate(45deg); color: #fff; font: 700 14px system-ui, sans-serif; }
+  .mkwrap.drag .mkpin { transform: rotate(-45deg) scale(1.2); cursor: grabbing; }
+  .mklbl { background: var(--c); color: #fff; font: 700 12px system-ui, sans-serif; padding: 2px 7px; border-radius: 10px; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; }
+  #markBtn { font-size: 19px; }
   /* v5.16 compass: red tip = north on the map; long-press to move, docks to the nearest side */
   #compass { position: fixed; right: 10px; z-index: 6; width: 48px; height: 48px; border: 0; padding: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow);
              cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; transition: opacity .3s, transform .15s, top .2s, left .2s, right .2s; }
@@ -380,6 +387,7 @@
   <button id="followBtn" class="iconbtn" hidden title="Follow bus">⌖</button>
   <button id="sndBtn" class="iconbtn" hidden title="Trip sounds" aria-label="Mute trip sounds">🔊</button>
   <button id="cleanBtn" class="iconbtn" title="Clean screen" aria-label="Clean screen">👁</button>
+  <button id="markBtn" class="iconbtn" title="Drop a marker (up to 3)" aria-label="Drop a marker">📍</button>
   <button id="locateBtn" class="iconbtn" title="My location">◎</button>
 </div>
 <button id="cleanExit" hidden aria-label="Show controls">👁 Show</button>
@@ -500,7 +508,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.25', APP_DATE = '16 Dec 2026';
+const APP_VERSION = '5.26', APP_DATE = '16 Dec 2026';
 loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1415,6 +1423,9 @@ function addLayers() {
     paint: { 'text-color': ['coalesce', ['get', 'tcolor'], '#ffffff'], 'text-halo-color': ['get', 'color'], 'text-halo-width': 3 } });
   map.addLayer({ id: 'road-stops', type: 'circle', source: 'road-stops',
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 16, 10], 'circle-color': '#ff9100', 'circle-stroke-color': '#0d2c6c', 'circle-stroke-width': 2.5 } });
+  map.addSource('mk-lines', { type: 'geojson', data: emptyFC() });
+  map.addLayer({ id: 'mk-lines', type: 'line', source: 'mk-lines', layout: { 'line-cap': 'round' },
+    paint: { 'line-color': ['get', 'c'], 'line-width': 3, 'line-dasharray': [0.1, 2], 'line-opacity': 0.9 } });
   map.addLayer({ id: 'me', type: 'circle', source: 'me',
     paint: { 'circle-radius': 7, 'circle-color': '#1a73e8', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
   map.addLayer({ id: 'sel-stop', type: 'circle', source: 'sel-stop',
@@ -1618,7 +1629,8 @@ function openAddrCard(addrs, title) {
     box.append(h('div', { class: 'ad' }, h('div', { class: 'at' }, h('b', null, L.main), h('small', null, L.sub)),
       h('div', { style: 'display:flex;flex-direction:column;gap:4px' }, btn,
         pl && state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: pl }) }, '🧭 Go') : null,
-        pl ? h('button', { onclick: () => favEdit(pl) }, '☆ Save') : null)));
+        pl ? h('button', { onclick: () => favEdit(pl) }, '☆ Save') : null,
+        pl ? mkBtn(pl.ll) : null)));
   }
   box.hidden = false;
 }
@@ -1752,6 +1764,7 @@ function bizCard(b, a) {
     h('div', { class: 'poibtns' },
       pl && state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: pl }) }, '🧭 Go') : null,
       pl ? h('button', { onclick: () => favEdit(pl) }, '☆ Save') : null,
+      pl ? mkBtn(pl.ll) : null,
       extLink('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name + ' ' + (b.postal ? 'Singapore ' + b.postal : 'Singapore')), '🔎 Google Maps', 'btnlink'),
       cbtn),
     poiRow('📮', h('span', null, h('b', null, 'Registered address (ACRA): '), addrTxt)),
@@ -1901,6 +1914,7 @@ function openPoiCard(poi) {
   const btns = h('div', { class: 'poibtns' },
     state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: pl }) }, '🧭 Go') : null,
     h('button', { onclick: () => favEdit(pl) }, '☆ Save'),
+    mkBtn(pl.ll),
     extLink('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(gq.replace(/\s+/g, ' ').trim()), '🔎 Google Maps', 'btnlink'));
   box.append(...[h('div', { class: 'hd' }, h('span', null, ic + ' Place'), h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')),
     h('div', { class: 'at', style: 'font-size:15px;line-height:1.35' }, h('b', { style: 'display:block;font-size:17px' }, poi.name), h('small', { style: 'color:var(--muted);font-size:13px' }, type)),
@@ -2598,6 +2612,7 @@ setInterval(() => refreshTheme(false), 60000);
     for (const no of Object.keys(services).sort(naturalSort)) dl.appendChild(h('option', { value: no, label: services[no].name }));
 
     addLayers();
+    mkPaint();                                        // v5.26: saved markers
     mrtApply();
     map.getSource('all-stops').setData({
       type: 'FeatureCollection',
@@ -2634,6 +2649,7 @@ function handlePosition(pos) {
     else if (state.mode === 'train') trainOnFix(ll, pos.coords.accuracy);
     else if (state.mode === 'waiting') waitOnFix(ll, pos.coords.accuracy, t);
     hfOnFix(ll, pos.coords);
+    if (typeof mkPaint === 'function') mkPaint();
   }
 }
 $('locateBtn').onclick = () => {
@@ -2683,6 +2699,75 @@ function hfOnFix(ll, c) {
   const cur = map.getBearing(), d = HF.brg == null ? 0 : ((HF.brg - cur + 540) % 360) - 180;
   map.easeTo({ center: ll, ...(Math.abs(d) >= 4 ? { bearing: cur + d } : {}), duration: 900, easing: t => t });
 }
+
+// ======================= v5.26 markers (up to 3) =======================
+// 📍 drops the next free marker in the middle of the screen; "📍 Mark" on an address / place card drops one
+// there. Drag a pin to move it. A dotted line joins your blue dot to each pin, labelled with the straight-line
+// distance ("≈ 350 m"). Kept on this phone until removed: tap a pin → Centre on it / Remove / Clear all.
+const MK_COLORS = ['#e11d48', '#f97316', '#8b5cf6'];
+const MK = { slots: [null, null, null], pins: [], lbls: [], reached: [false, false, false], tapT: 0 };
+try { const v = JSON.parse(store.get('markers') || '[]'); if (Array.isArray(v)) v.slice(0, 3).forEach((ll, i) => { if (Array.isArray(ll) && ll.length === 2 && ll.every(x => typeof x === 'number' && isFinite(x))) MK.slots[i] = ll; }); } catch {}
+const mkSave = () => store.set('markers', JSON.stringify(MK.slots));
+function mkBtn(ll) { return h('button', { onclick: () => mkAdd(ll) }, '📍 Mark'); }
+function mkAdd(ll) {
+  const i = MK.slots.indexOf(null);
+  if (i < 0) { toast('Up to 3 markers – tap one and remove it first'); return; }
+  MK.slots[i] = [+ll[0].toFixed(6), +ll[1].toFixed(6)]; MK.reached[i] = false; mkSave(); mkPaint();
+  toast('📍 Marker ' + (i + 1) + ' dropped – drag it to move', 1800);
+}
+function mkRemove(i) { MK.slots[i] = null; mkSave(); mkPaint(); closeAddrCard(); }
+function mkClear() { MK.slots = [null, null, null]; mkSave(); mkPaint(); closeAddrCard(); toast('📍 All markers cleared', 1400); }
+function mkLL(i) { return MK.pins[i] ? MK.pins[i].getLngLat().toArray() : MK.slots[i]; }
+function mkMakePin(i) {
+  const el = h('div', { class: 'mkwrap', style: '--c:' + MK_COLORS[i] }, h('div', { class: 'mkpin' }, h('span', null, String(i + 1))));
+  el.addEventListener('click', e => { MK.tapT = Date.now(); e.stopPropagation(); if (!el.dataset.dragged) mkCard(i); });
+  const m = new maplibregl.Marker({ element: el, anchor: 'bottom', draggable: true });
+  m.on('dragstart', () => { el.classList.add('drag'); el.dataset.dragged = '1'; MK.tapT = Date.now(); });
+  m.on('drag', () => { MK.tapT = Date.now(); mkPaint(true); });
+  m.on('dragend', () => {
+    el.classList.remove('drag'); MK.tapT = Date.now();
+    const ll = m.getLngLat(); MK.slots[i] = [+ll.lng.toFixed(6), +ll.lat.toFixed(6)]; MK.reached[i] = false; mkSave(); mkPaint();
+    setTimeout(() => { delete el.dataset.dragged; }, 350);
+  });
+  return m;
+}
+// draw the pins, the dotted lines and the distance labels (while dragging only the line and label move)
+function mkPaint(dragging) {
+  if (typeof map === 'undefined' || !map.getSource) return;
+  const me = state.user && state.user.ll, feats = [];
+  for (let i = 0; i < 3; i++) {
+    const ll = MK.slots[i];
+    if (!ll) { if (MK.pins[i]) { MK.pins[i].remove(); MK.pins[i] = null; } if (MK.lbls[i]) { MK.lbls[i].remove(); MK.lbls[i] = null; } continue; }
+    if (!MK.pins[i]) MK.pins[i] = mkMakePin(i).setLngLat(ll).addTo(map);
+    else if (!dragging) MK.pins[i].setLngLat(ll);
+    const at = mkLL(i);
+    if (!me) { if (MK.lbls[i]) { MK.lbls[i].remove(); MK.lbls[i] = null; } continue; }
+    feats.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: [me, at] }, properties: { c: MK_COLORS[i] } });
+    const d = distM(me, at), mid = [(me[0] + at[0]) / 2, (me[1] + at[1]) / 2];
+    if (!MK.lbls[i]) MK.lbls[i] = new maplibregl.Marker({ element: h('div', { class: 'mklbl', style: '--c:' + MK_COLORS[i] }) }).setLngLat(mid).addTo(map);
+    const el = MK.lbls[i].getElement();
+    MK.lbls[i].setLngLat(mid); el.textContent = '≈ ' + fmtDist(d);
+    el.style.display = d < 25 ? 'none' : '';                       // too close for a label
+    if (!dragging) {
+      if (d <= 20 && !MK.reached[i]) { MK.reached[i] = true; toast('📍 Reached marker ' + (i + 1), 2400); }
+      else if (d > 40) MK.reached[i] = false;
+    }
+  }
+  const src = map.getSource('mk-lines'); if (src) src.setData({ type: 'FeatureCollection', features: feats });
+}
+function mkCard(i) {
+  closeStopCard();
+  const box = $('addrCard'); box.innerHTML = ''; box.classList.remove('poi');
+  const at = mkLL(i), me = state.user && state.user.ll;
+  box.append(h('div', { class: 'hd' }, h('span', { style: 'color:' + MK_COLORS[i] }, '📍 Marker ' + (i + 1)), h('button', { onclick: closeAddrCard, 'aria-label': 'Close' }, '✕')),
+    h('div', { class: 'note', style: 'font-size:14px;margin-bottom:8px' }, (me ? '≈ ' + fmtDist(distM(me, at)) + ' from you (straight line) · ' : '') + 'drag the pin to move it'),
+    h('div', { class: 'poibtns' },
+      h('button', { onclick: () => { closeAddrCard(); if (HF.on) hfOff(false); map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 17), duration: 800 }); } }, '🎯 Centre on it'),
+      h('button', { onclick: () => mkRemove(i) }, '🗑 Remove this marker'),
+      MK.slots.filter(Boolean).length > 1 ? h('button', { onclick: mkClear }, '🧹 Clear all markers') : null));
+  box.hidden = false;
+}
+$('markBtn').onclick = () => mkAdd(map.getCenter().toArray());
 
 // ======================= panel / UI helpers =======================
 // Bottom panel with a Hide/Show bar. Panels re-drawn for the same context (key) keep their hidden state.
@@ -3422,6 +3507,7 @@ function updateStops(force) {
 
 // ======================= map taps =======================
 function onMapClick(e) {
+  if (Date.now() - (MK.tapT || 0) < 400) return;    // v5.26: that tap was on a marker
   const p = e.point, pad = 14;
   if (PLAN.stopPick) { stopPickTap(e); return; }
   if (birdAt(p)) return;
@@ -3929,7 +4015,8 @@ function favCard(f) {                          // the address card, for one of y
     h('div', { class: 'ad' }, h('div', { class: 'at' }, f.details ? h('b', null, f.details) : null, h('small', null, f.addr || 'Saved place')),
       h('div', { style: 'display:flex;flex-direction:column;gap:4px' }, btn,
         state.mode === 'browse' ? h('button', { onclick: () => openDirections({ to: favPlace(f) }) }, '🧭 Go') : null,
-        h('button', { onclick: () => favEdit(f, nf => nf ? favCard(nf) : closeAddrCard()) }, '✎ Edit'))));
+        h('button', { onclick: () => favEdit(f, nf => nf ? favCard(nf) : closeAddrCard()) }, '✎ Edit'),
+        f.ll ? mkBtn(f.ll) : null)));
   box.hidden = false;
 }
 function goToStop(code, keepRoad) {
