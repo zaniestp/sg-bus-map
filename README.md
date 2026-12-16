@@ -9,7 +9,7 @@ A live 3D map of Singapore buses, with journey planning by bus, MRT and LRT.
 
 It works in any modern phone or computer browser. You can also install it on your phone as the app **SGBus3D** (see [Install the app](#2-install-the-app)).
 
-📄 *This guide is for **App v5.24 · Worker v2.11** (updated 14 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
+📄 *This guide is for **App v5.26 · Worker v2.12.2** (updated 16 Dec 2026). Your versions are shown at the bottom of ⚙ Settings. What changed in each version: [CHANGELOG.txt](CHANGELOG.txt).*
 
 ---
 
@@ -86,9 +86,23 @@ On the map:
 
 | Button | What it does |
 |---|---|
-| ◎ | Go to my location |
+| ◎ | **Tap once** – go to my location. **Tap again** – the button turns blue and the map **follows you with your direction up**: you stay in the middle and the way you're walking or riding points to the top of the phone. The direction comes from GPS only, so it turns once you've moved a few metres; standing still, the map just keeps your last direction. **Tap a third time** (back to north up), **drag the map** or **tap the compass** to stop. On a bus trip ◎ follows the bus instead |
+| 📍 | Drop a marker in the middle of the screen (up to 3) – see [Markers](#markers) below |
 | 👁 | Clean screen – hides the buttons so you can enjoy the map. Tap **👁 Show** or double-tap the map to bring them back |
 | Compass (red needle) | The red tip always points **north**. **Tap** – turn the map north up (keeps the 3D tilt). **Double-tap** – north up and flat (top-down). On board a bus, tap switches between **↑ bus direction up** and **N north up** (small badge). **Long-press, then drag** to move it – let go and it docks to the nearest side; the position is remembered (separately for portrait and landscape). ⚙ Settings: **🧭 Show compass** on/off and **Reset position** |
+
+### Markers
+
+📍 Markers are visual cues while you look for a place – e.g. the block you're visiting, the entrance you want, where you parked.
+
+- **Up to 3 pins**, numbered and coloured: **1 red, 2 orange, 3 purple**.
+- **Drop one** with the **📍** button (it lands in the middle of the screen), or with **📍 Mark** on an address card, a business card, a place card or a favourite.
+- Each pin has a **dotted line** from your blue dot, in its own colour, labelled with the **distance** (e.g. *≈ 350 m*). It updates as you move.
+- **Drag a pin** to move it – the line and distance follow.
+- **Tap a pin** for **🎯 Centre on it**, **🗑 Remove this marker** and **🧹 Clear all markers**.
+- Markers are **kept on your phone** until you remove them, even after closing the app.
+- When you get within about 20 m you'll see **"📍 Reached marker 1"**.
+- The distance is a **straight line**, so the real walk is usually a bit longer.
 
 ---
 
@@ -424,6 +438,8 @@ Now and then a small card asks **"How am I doing?"** with 5 faces: 😞 Bad · �
 | A building is grey | There's no official information about its use, so the app doesn't guess. Long-press it to see what's known |
 | Route on the map is hard to follow | Tap a step in the list to zoom to it. Tap the time at the top for the whole trip |
 | Location not found | Allow location for your browser (or the installed app) in the phone settings, then tap ◎ |
+| Map doesn't turn when following (◎ blue) | The direction comes from GPS, so start walking – it turns after a few metres. Standing still it keeps the last direction. Under roofs or between tall blocks GPS is weaker, so turns may lag |
+| "Up to 3 markers" | Tap a pin and remove it (or **🧹 Clear all markers**), then drop a new one |
 | Train position wrong | Tap the station you're at in the train view |
 | No MRT badges on the map | ⚙ → tick **🚇 MRT stations & exits on the map**, then zoom in. Badges show from zoom 14, exits from zoom 16 |
 | Platform crowd says "– no reading" | LTA has no reading for that platform right now (common on LRT and for new stations). Try again later |
@@ -448,7 +464,7 @@ Made by **zaniestp** · https://github.com/zaniestp/sg-bus-map
 - MRT/LRT stations and exits: sgraildata (MIT licence) / LTA
 - Bird recordings (nightjar, oriole, crow, koel): zaniestp
 
-This guide is for **App v5.24 · Worker v2.11**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
+This guide is for **App v5.26 · Worker v2.12.2**. Your versions are shown at the bottom of ⚙ Settings, and in the credits (tap the Settings title 5 times).
 
 ---
 
