@@ -176,6 +176,7 @@
   /* ---------- floating buttons ---------- */
   #fabs { position: fixed; right: 10px; z-index: 5; display: flex; flex-direction: column; gap: 8px; bottom: calc(24px + env(safe-area-inset-bottom)); transition: bottom .2s; }
   #followBtn { background: var(--blue); color: #fff; }
+  #locateBtn.on { background: var(--blue); color: #fff; }
   /* v5.16 compass: red tip = north on the map; long-press to move, docks to the nearest side */
   #compass { position: fixed; right: 10px; z-index: 6; width: 48px; height: 48px; border: 0; padding: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow);
              cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; transition: opacity .3s, transform .15s, top .2s, left .2s, right .2s; }
@@ -499,7 +500,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.24', APP_DATE = '14 Dec 2026';
+const APP_VERSION = '5.25', APP_DATE = '16 Dec 2026';
 loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1439,6 +1440,7 @@ function addLayers() {
   cont.addEventListener('touchstart', () => { state.touching = true; }, { passive: true });
   cont.addEventListener('wheel', userTouch, { passive: true });
   for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(ev, e => { if (e.originalEvent) userTouch(); });
+  for (const ev of ['dragstart', 'rotatestart']) map.on(ev, e => { if (e.originalEvent && typeof hfOff === 'function') hfOff(false); });   // v5.25: dragging stops heading-up follow
   const release = () => { state.touching = false; };
   for (const ev of ['pointerup', 'pointercancel', 'touchend', 'touchcancel']) window.addEventListener(ev, release, { passive: true });
 }
@@ -2631,13 +2633,56 @@ function handlePosition(pos) {
     else if (state.mode === 'onboard') tripOnFix(ll, pos.coords.accuracy, t, false);
     else if (state.mode === 'train') trainOnFix(ll, pos.coords.accuracy);
     else if (state.mode === 'waiting') waitOnFix(ll, pos.coords.accuracy, t);
+    hfOnFix(ll, pos.coords);
   }
 }
 $('locateBtn').onclick = () => {
   if (!state.user) return toast('Waiting for your location…');
   if (state.mode === 'onboard' && state.trip) { followOn(); return; }
-  map.easeTo({ center: state.user.ll, zoom: Math.max(map.getZoom(), 16), duration: 800 });
+  if (HF.on) { hfOff(true); return; }                  // 3rd tap: back to north up
+  if (HF.armed) { hfOn(); return; }                    // 2nd tap: follow me, my direction up
+  map.easeTo({ center: state.user.ll, zoom: Math.max(map.getZoom(), 16), duration: 800 });   // 1st tap: centre on me
+  HF.armed = true;
 };
+
+// ======================= v5.25 heading-up follow (GPS only) =======================
+// Tap ◎ twice: the map keeps you in the middle and turns so the way you are moving points to the top of
+// the phone. The direction comes from GPS only: the phone's GPS heading when moving faster than 1 m/s,
+// otherwise the bearing between fixes once you have moved 8 m. Standing still, the map only follows your
+// position and keeps its last direction (no compass sensor). Tap ◎ again, drag/rotate the map or tap the
+// compass to stop. On a bus trip ◎ keeps its own bus-follow.
+const HF = { on: false, armed: false, anchor: null, brg: null };
+function hfBearing(a, b) {                              // degrees, 0 = north, clockwise
+  const k = Math.cos(a[1] * Math.PI / 180);
+  return (Math.atan2((b[0] - a[0]) * k, b[1] - a[1]) * 180 / Math.PI + 360) % 360;
+}
+function hfOn() {
+  if (!state.user) return;
+  HF.on = true; HF.armed = false; HF.anchor = state.user.ll;
+  if (state.train) state.train.follow = false;
+  $('locateBtn').classList.add('on');
+  map.easeTo({ center: state.user.ll, ...(HF.brg != null ? { bearing: HF.brg } : {}), duration: 800 });
+  toast(HF.brg != null ? '🧭 Following you · your direction up' : '🧭 Following you · start moving to turn the map', 1800);
+}
+function hfOff(northUp) {
+  if (!HF.on) { HF.armed = false; return; }
+  HF.on = false; HF.armed = false;
+  $('locateBtn').classList.remove('on');
+  if (northUp) { map.easeTo({ bearing: 0, duration: 600 }); toast('🧭 North up', 1200); }
+}
+function hfOnFix(ll, c) {
+  // remember the direction even while off, so switching on can turn the map at once
+  const sp = c && c.speed, hd = c && c.heading;
+  let brg = null;
+  if (sp != null && sp >= 1 && hd != null && isFinite(hd)) brg = hd;
+  if (!HF.anchor) HF.anchor = ll;
+  else if (distM(HF.anchor, ll) >= 8) { if (brg == null) brg = hfBearing(HF.anchor, ll); HF.anchor = ll; }
+  if (brg != null) HF.brg = brg;
+  if (!HF.on || state.mode === 'onboard') return;
+  if (state.touching) return;                            // a finger is down – don't fight it
+  const cur = map.getBearing(), d = HF.brg == null ? 0 : ((HF.brg - cur + 540) % 360) - 180;
+  map.easeTo({ center: ll, ...(Math.abs(d) >= 4 ? { bearing: cur + d } : {}), duration: 900, easing: t => t });
+}
 
 // ======================= panel / UI helpers =======================
 // Bottom panel with a Hide/Show bar. Panels re-drawn for the same context (key) keep their hidden state.
@@ -2748,6 +2793,7 @@ function compassTap(double) {
     toast(T.northUp ? '🧭 North up' : '🧭 Bus direction up', 1400); paintCompass(); return;
   }
   if (state.train) state.train.follow = false;
+  hfOff(false);
   map.easeTo({ bearing: 0, ...(double ? { pitch: 0 } : {}), duration: 600 });
   if (double) toast('🧭 North up · flat map', 1200);
 }
@@ -3629,6 +3675,7 @@ function enterMode(m, chip) {
   if (state.mode === 'onboard' && m !== 'onboard' && !(m === 'plan' && state.keepTrip)) stopTrip();   // v5.12: planning on from your bus keeps it
   if (state.mode === 'train' && m !== 'train') stopTrain();
   const was = state.mode;
+  if (m === 'onboard' && typeof hfOff === 'function') hfOff(false);
   state.mode = m;
   if (typeof mrtApply === 'function') mrtApply();
   if (typeof closeStopCard === 'function') closeStopCard();
