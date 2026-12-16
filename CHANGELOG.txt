@@ -8,6 +8,22 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.26 – 16 Dec 2026  (App v5.26 · Worker v2.12.2)
+-------------------------------------------------
+New
+- Markers: up to 3 numbered pins (1 red, 2 orange, 3 purple) as visual
+  cues while finding a place. Each has a dotted line from your blue dot,
+  in the same colour, labelled with the straight-line distance
+  ("≈ 350 m"), updated as you move.
+- Drop one with the new 📍 button (above ◎) – it lands in the middle of
+  the screen – or with "📍 Mark" on an address card, a business card, a
+  map place card or a favourite.
+- Drag a pin to move it. Tap a pin for Centre on it / Remove this marker /
+  Clear all markers.
+- Markers are kept on the phone until you remove them.
+- "📍 Reached marker 1" when you get within about 20 m of a pin.
+- The distance is a straight line, not the walking route.
+
 v5.25 – 16 Dec 2026  (App v5.25 · Worker v2.12.2)
 -------------------------------------------------
 New
