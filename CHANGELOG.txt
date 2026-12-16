@@ -8,6 +8,31 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.25 – 16 Dec 2026  (App v5.25 · Worker v2.12.2)
+-------------------------------------------------
+New
+- Heading-up follow: tap ◎ once to centre on you (as before), tap it
+  again and it turns blue – the map keeps you in the middle and turns so
+  the way you are moving points to the top of the phone.
+- The direction comes from GPS only: the phone's GPS heading when moving
+  faster than walking pace, otherwise worked out from your positions once
+  you have moved 8 m (so GPS jitter doesn't spin the map). Turns are
+  smooth. Standing still, the map just follows your position and keeps
+  its last direction – no compass sensor, no extra permission.
+- Stop it with a third tap on ◎ (map goes back to north up), by dragging
+  or rotating the map, or by tapping the compass. The tilt is left as it
+  is. On a bus trip ◎ keeps its usual bus-follow.
+
+Worker v2.12.2 – 15 Dec 2026  (App v5.24 · Worker v2.12.2)
+---------------------------------------------------------
+Changed
+- APP_PASSWORD_1 (the owner's code) is never locked out: it always works,
+  even on a locked connection, and clears that connection's lockout so
+  others on the same Wi-Fi get back in too. Make it long (16+ characters) –
+  the lockout no longer protects it from guessing.
+- New optional APP_PASSWORD_3: any of the three codes unlocks live data.
+  Codes 2 and 3 keep the lockout (10 different wrong codes → 1 hour).
+
 Worker v2.12.1 – 15 Dec 2026  (App v5.24 · Worker v2.12.1)
 ---------------------------------------------------------
 Fixed
