@@ -8,6 +8,11 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+Manual – 16 Dec 2026  (App v5.26 · Worker v2.12.2)
+--------------------------------------------------
+- README: ◎ heading-up follow and the new 📍 Markers section, tips for
+  both, and the version line brought up to App v5.26 · Worker v2.12.2.
+
 v5.26 – 16 Dec 2026  (App v5.26 · Worker v2.12.2)
 -------------------------------------------------
 New
