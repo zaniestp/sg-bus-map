@@ -8,6 +8,16 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.27 – 18 Dec 2026  (App v5.27 · Worker v2.12.2)
+-------------------------------------------------
+Improved
+- Address search: when you type an address ("32 Margaret Drive",
+  "Blk 844 Tampines St 82") or a postal code, the result now shows the
+  address as the main line and the building name underneath
+  ("32 Margaret Drive – Skyresidence @ Dawson, Singapore 140032"), so it
+  matches what you typed. Typing a building name still shows the name
+  first. Same in 🔍 search and in 🧭 Directions.
+
 Manual – 16 Dec 2026  (App v5.26 · Worker v2.12.2)
 --------------------------------------------------
 - README: ◎ heading-up follow and the new 📍 Markers section, tips for

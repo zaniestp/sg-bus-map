@@ -508,7 +508,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.26', APP_DATE = '16 Dec 2026';
+const APP_VERSION = '5.27', APP_DATE = '18 Dec 2026';
 loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -1603,12 +1603,17 @@ const titleCase = x => String(x || '').split(/(\s+|-|\/|\(|\))/).map(w => {
   if (KEEP_CAPS.has(u) || (/^[A-Z]{2}$/.test(u) && !LOWER_2.has(u) && w === u) || /\d/.test(w)) return u;
   return w.toLowerCase().replace(/^[a-z]/, c => c.toUpperCase());
 }).join('');
-function addrLines(a) {                    // → { main, sub, copy }
+// v5.27: typed like an address ("32 Margaret Drive", "Blk 844 Tampines St 82") or a postal code → the address is the
+// main line and the building name ("Skyresidence @ Dawson") goes underneath, so the result matches what was typed
+const looksLikeAddr = q => /^\s*(blk\s*|block\s*)?\d{1,4}[a-z]?\s+[a-z]/i.test(q || '') || /^\s*\d{6}\s*$/.test(q || '');
+function addrLines(a, q) {                 // → { main, sub, copy }
   const name = a.n && a.n !== 'NIL' && !/^HDB/i.test(a.n) ? titleCase(a.n) : '';
   const blk = a.b && a.b !== 'NIL' ? (a.h ? 'Blk ' : '') + a.b : '';
   const street = [blk, titleCase(a.r)].filter(Boolean).join(' ');
   const pc = a.p && a.p !== 'NIL' ? 'Singapore ' + a.p : 'Singapore';
-  return { main: name || street, sub: (name ? street + ', ' : '') + pc + (a.h ? ' · HDB' : ''), copy: [name, street, pc].filter(Boolean).join(', ') };
+  const copy = [name, street, pc].filter(Boolean).join(', ');
+  if (name && street && looksLikeAddr(q)) return { main: street, sub: name + ', ' + pc + (a.h ? ' · HDB' : ''), copy };
+  return { main: name || street, sub: (name ? street + ', ' : '') + pc + (a.h ? ' · HDB' : ''), copy };
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch {}
@@ -1675,8 +1680,8 @@ function scheduleAddrSearch(q, force) {
     if (!res.length) return;
     const nores = box.querySelector('.note'); if (nores) nores.remove();
     box.append(h('div', { class: 'reshead addrres' }, 'Addresses & buildings (OneMap)'));
-    for (const a of res.slice(0, 8)) { const L = addrLines(a);
-      box.append(h('div', { class: 'res addrres', onclick: () => { hideResults(); goToAddress(a); } },
+    for (const a of res.slice(0, 8)) { const L = addrLines(a, q);
+      box.append(h('div', { class: 'res addrres', onclick: () => { hideResults(); goToAddress(a, q); } },
         h('span', { class: 'ic road' }, '🏢'), h('div', { class: 'tx' }, L.main, h('small', null, L.sub)))); }
     box.hidden = false;
   }, force ? 0 : 450);
@@ -1778,8 +1783,8 @@ function bizCard(b, a) {
     if (idx >= 0) flashBuilding(idx, 4000);
   }
 }
-function goToAddress(a) {
-  $('q').value = addrLines(a).main;
+function goToAddress(a, q) {
+  $('q').value = addrLines(a, q).main;
   map.flyTo({ center: [a.lng, a.lat], zoom: 18, pitch: Math.max(map.getPitch(), 45), duration: 1200 });
   map.once('moveend', () => setTimeout(() => {          // wait for building colours/addresses of the new area
     if (BLDG.on && BLDG.info && BLDG.info.list) {
@@ -5603,7 +5608,7 @@ function renderPlanForm() {
       PLAN.sugT = setTimeout(async () => {
         let res = []; try { res = await addrSearch(q); } catch {}
         if (seq !== PLAN.sugSeq) return;
-        for (const a of res.slice(0, 6)) { const L = addrLines(a); items.push(['🏢 ' + L.main, L.sub, () => choose({ label: L.main, ll: [a.lng, a.lat], addr: a })]); }
+        for (const a of res.slice(0, 6)) { const L = addrLines(a, q); items.push(['🏢 ' + L.main, L.sub, () => choose({ label: L.main, ll: [a.lng, a.lat], addr: a })]); }
         paint();
       }, 400);
     }
