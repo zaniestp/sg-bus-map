@@ -138,6 +138,8 @@
   .trackbtn { border: 0; background: var(--red); color: #fff; font-weight: 700; border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; flex: none; }
   .legend { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 10px; flex-wrap: wrap; }
   .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; background: var(--c); }
+  .legend.crowdlg span::before { display: none; }
+  .crowdic { width: 26px; height: 18px; vertical-align: -4px; margin-right: 4px; }
   .grp { margin-top: 10px; font-weight: 700; font-size: 14px; color: var(--blue); }
   .grp small { color: var(--muted); font-weight: 400; }
   .field { width: 100%; padding: 11px 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; }
@@ -508,7 +510,7 @@
 
 <script>
 // ======================= CONFIG =======================
-const APP_VERSION = '5.27', APP_DATE = '18 Dec 2026';
+const APP_VERSION = '5.28', APP_DATE = '22 Dec 2026';
 loadPlaces(); loadFixes();
 const DEFAULT_API = 'https://sg-bus-proxy.zanyzanzen.workers.dev';
 const POLL_MS = 20000;          // live data refresh
@@ -4139,7 +4141,8 @@ function openStop(code, opt = {}) {
 }
 function closeStop() { clearInterval(state.sheetTimer); state.sheetStop = null; map.getSource('sel-stop').setData(emptyFC()); hidePanel(); }
 function legend() {
-  return h('div', { class: 'legend' }, h('span', { style: '--c:var(--green)' }, 'Seats'), h('span', { style: '--c:var(--amber)' }, 'Standing'), h('span', { style: '--c:var(--lsd)' }, 'Limited standing'));
+  const ic = k => h('img', { class: 'crowdic', src: crowdIconURL(k), alt: '' });
+  return h('div', { class: 'legend crowdlg' }, h('span', null, ic('l'), 'Seats'), h('span', null, ic('m'), 'Standing'), h('span', null, ic('h'), 'Limited standing'));
 }
 function timePills(buses) {
   const pills = (buses || []).slice(0, 3).map(b => h('span', { class: 't ' + (b.load || 'NA'), title: LOAD_TXT[b.load] || '' }, fmtMins(minsUntil(parseEta(b.eta)))));
@@ -6845,7 +6848,13 @@ function mrtBadgeImage(r) {
   return { width: cv.width, height: cv.height, data: g.getImageData(0, 0, cv.width, cv.height).data };
 }
 // crowd person icons like LTA's: one coloured person in front of two grey ones (l / m / h), or a grey "!" for no data
-function mrtCrowdImage(col, bang) {
+// v5.28: the colours of the three people show the level – 🟢🟢🟢 not crowded, 🟢🟠🟠 busy, 🔴🔴🔴 crowded, grey + ! no reading
+const CROWD_COLS = { l: ['#16a34a', '#16a34a', '#16a34a'], m: ['#16a34a', '#f59e0b', '#f59e0b'], h: ['#dc2626', '#dc2626', '#dc2626'], na: ['#9ca3af', '#b8bec9', '#b8bec9'] };
+function mrtCrowdImage(k) { const cv = crowdCanvas(k), g = cv.getContext('2d'); return { width: cv.width, height: cv.height, data: g.getImageData(0, 0, cv.width, cv.height).data }; }
+const CROWD_URL = {};
+function crowdIconURL(k) { return CROWD_URL[k] || (CROWD_URL[k] = crowdCanvas(k).toDataURL()); }   // same icon for legends
+function crowdCanvas(k) {
+  const cols = CROWD_COLS[k] || CROWD_COLS.na, bang = k === 'na';
   const S = 2, W = 26 * S, H = 18 * S, cv = document.createElement('canvas'), g = cv.getContext('2d');
   cv.width = W; cv.height = H;
   const person = (cx, c, a) => {
@@ -6853,17 +6862,16 @@ function mrtCrowdImage(col, bang) {
     g.beginPath(); g.arc(cx, 4 * S, 3.2 * S, 0, Math.PI * 2); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(cx - 4.2 * S, 17 * S); g.lineTo(cx - 4.2 * S, 11 * S); g.arcTo(cx - 4.2 * S, 7.8 * S, cx, 7.8 * S, 3 * S); g.arcTo(cx + 4.2 * S, 7.8 * S, cx + 4.2 * S, 11 * S, 3 * S); g.lineTo(cx + 4.2 * S, 17 * S); g.closePath(); g.fill(); g.stroke();
   };
-  person(19 * S, '#b8bec9', 1); person(14 * S, '#b8bec9', 1); person(8 * S, col, 1);
+  person(19 * S, cols[2], 1); person(14 * S, cols[1], 1); person(8 * S, cols[0], 1);
   if (bang) { g.globalAlpha = 1; g.fillStyle = '#111827'; g.font = '900 ' + (11 * S) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('!', 8 * S, 11.5 * S); }
-  return { width: W, height: H, data: g.getImageData(0, 0, W, H).data };
+  return cv;
 }
 function mrtBuild() {
   if (MRT.built || !map.getSource('all-stops')) return MRT.built;
   const D = mrtData(), before = map.getLayer('route-casing') ? 'route-casing' : undefined;
   try {
     for (const r of RAIL.st) if (!map.hasImage('mrtb-' + r.id)) map.addImage('mrtb-' + r.id, mrtBadgeImage(r), { pixelRatio: 2 });
-    const P = { l: ['#16a34a'], m: ['#f59e0b'], h: ['#dc2626'], na: ['#9ca3af', true] };
-    for (const k in P) if (!map.hasImage('mrtp-' + k)) map.addImage('mrtp-' + k, mrtCrowdImage(P[k][0], P[k][1]), { pixelRatio: 2 });
+    for (const k of ['l', 'm', 'h', 'na']) { if (map.hasImage('mrtp-' + k)) map.removeImage('mrtp-' + k); map.addImage('mrtp-' + k, mrtCrowdImage(k), { pixelRatio: 2 }); }
   } catch (e) { console.warn('MRT badges', e); }
   map.addSource('mrt-st', { type: 'geojson', data: D.st });
   map.addSource('mrt-ex', { type: 'geojson', data: D.ex });

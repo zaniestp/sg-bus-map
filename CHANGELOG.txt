@@ -8,6 +8,17 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.28 – 22 Dec 2026  (App v5.28 · Worker v2.12.2)
+-------------------------------------------------
+Changed
+- Crowd icons are easier to read at a glance: the colours of all three
+  people now show the level – 🟢🟢🟢 not crowded, 🟢🟠🟠 busy,
+  🔴🔴🔴 crowded, grey with ! = no reading. (Before, only the front
+  person changed colour.)
+- The bus arrivals legend uses the same icons: Seats 🟢🟢🟢,
+  Standing 🟢🟠🟠, Limited standing 🔴🔴🔴.
+- Manual: the platform crowd table shows the new icons.
+
 v5.27 – 18 Dec 2026  (App v5.27 · Worker v2.12.2)
 -------------------------------------------------
 Improved
