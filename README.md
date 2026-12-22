@@ -404,10 +404,12 @@ Where stations are close together, some badges wait until you zoom in so they do
 
 | Icon | Meaning |
 |---|---|
-| 🟢 green person | Not crowded |
-| 🟠 amber person | Busy |
-| 🔴 red person | Crowded |
-| grey person with **!** | No reading right now |
+| 🟢🟢🟢 three green people | Not crowded – plenty of space |
+| 🟢🟠🟠 one green, two amber | Busy |
+| 🔴🔴🔴 three red people | Crowded – packed |
+| grey people with **!** | No reading right now |
+
+LTA gives three levels only, so "almost empty" and "a few people" both show as three green.
 
 It's for the **whole platform** of that line (an interchange has one per line) – not for a carriage, so it can't tell you which carriage is emptiest. On the map, a station shows its busiest platform. You also see it on the station card and next to each train in a journey plan.
 
