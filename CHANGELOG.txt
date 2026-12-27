@@ -8,6 +8,16 @@ Cloudflare Worker (worker.js) versions it was made for. Your versions are
 shown at the bottom of ⚙ Settings.
 
 
+v5.29 – 27 Dec 2026  (App v5.29 · Worker v2.12.2)
+-------------------------------------------------
+Changed
+- Bedok South (TE30), Sungei Bedok (TE31 / DT37) and Xilin (DT36) opened
+  on 26 Dec 2026 and are now ordinary stations in the app. The opening
+  timer for them has been removed. Nothing looks different – they
+  already switched on by themselves at 12 pm on 26 Dec.
+- The "not open yet" feature stays, so a future station can be added
+  with its opening time.
+
 v5.28 – 22 Dec 2026  (App v5.28 · Worker v2.12.2)
 -------------------------------------------------
 Changed
